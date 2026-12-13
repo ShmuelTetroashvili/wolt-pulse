@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-const htmlPath = path.resolve('woltpulse_v7_0_wolt_doordash_edition.html');
+const htmlPath = path.resolve('index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
 assert.ok(scriptMatch, 'Main inline <script> block must exist');
@@ -315,4 +315,103 @@ for (const [label, raw, expected] of normPlaceCases) {
   assert.equal(got, expected, `normalizePlaceName failed [${label}]: got "${got}", expected "${expected}"`);
 }
 
-console.log('✅ All 11 WoltPulse v7.0 unit & regression test suites passed!');
+console.log('✅ Suites 1-11 passed — running Suites 12-16 (Audit P0-P3 Regressions)...');
+
+// 12. Two-stage Categorization: Merchant identity must NEVER be overridden by item keywords
+const catConflictCases = [
+  ['SABON with rose scent -> Cosmetics (not Flowers)', 'סבון (SABON) | קריון', ['קרם ידיים בניחוח ורדים ופרח לוטוס'], 'קוסמטיקה, בישום וטיפוח'],
+  ['SACARA with flower item -> Cosmetics (not Flowers)', 'SACARA | חיפה', ['בושם פרח יסמין'], 'קוסמטיקה, בישום וטיפוח'],
+  ['Hummus Eliyahu with black beer -> Hummus (not Alcohol)', 'חומוס אליהו | קריית אתא', ['חומוס פול', 'בירה שחורה מאלט'], 'חומוסיות, מעדניות ואוכל ביתי'],
+  ['Mexicanis with entrecote tortilla -> Mexican (not Butcher)', 'מקסיקניז | חיפה מרכז זיו', ['טורטיה אנטריקוט'], 'אוכל מקסיקני וטורטיות'],
+  ['Japanika with schnitzelonim -> Sushi (not Schnitzel)', "ג'פניקה כשר | חיפה", ['רול סלמון', 'שניצל יפני'], 'סושי ומטבח אסייתי'],
+  ['Wolt Market with Sano Sushi sponge -> Supermarket (not Sushi)', 'וולט מרקט | נתניה סנטר', ['כריות ניקוי סנו סושי 6 יחידות'], 'סופרמרקט ומכולת']
+];
+for (const [label, place, items, expectedCat] of catConflictCases) {
+  const recs = [{ doc_type: 'חשבונית מס / קבלה', doc_num: '1001', order_id: 'a'.repeat(24), place, norm_place: place, items, total: 80, date: '01.08.2026' }];
+  sandbox.reconcileAndEnrichDataset(recs);
+  assert.equal(recs[0].category, expectedCat, `Category conflict failed [${label}]: got "${recs[0].category}", expected "${expectedCat}"`);
+}
+
+// 13. Branch-first Official City Extraction (ignore corporate HQ address when branch city is known)
+const cityPriorityCases = [
+  ['Victory Kiryat Ata (HQ Yavne)', 'ויקטורי | קריית אתא', 'יבנה, ישראל 8122117', 'קריית אתא'],
+  ['SABON Kiryon (HQ Tel Aviv)', 'סבון (SABON) | קריון', 'תל אביב, ישראל 21 שינקין', 'קריית ביאליק'],
+  ['Burger King Netanya (HQ Ramat Gan)', 'ברגר קינג כשר | נתניה', 'רמת גן, ישראל 2 דרך בן גוריון', 'נתניה'],
+  ['SACARA Haifa (HQ Tel Aviv)', 'SACARA | חיפה', 'תל אביב, ישראל 50 דיזינגוף', 'חיפה']
+];
+for (const [label, norm_place, vendor_addr, expectedCity] of cityPriorityCases) {
+  const c = sandbox.verifyAndExtractOfficialCity({ norm_place, place: norm_place, vendor_addr });
+  assert.equal(c && c.he, expectedCity, `City priority failed [${label}]: got "${c && c.he}", expected "${expectedCity}"`);
+}
+
+// 14. Real Legal Invoice Number Extraction when line 0 is page counter "1 / 2"
+const pagedInvoiceText = `1 / 2
+275335707 מספר ( מקור ) חשבונית מס / קבלה
+פרטי ההזמנה
+שם לקוח לקוח בדיקה
+מס' הזמנה 6a623343b57708e7e9015deb
+מקום פסטה בסטה | קרית מוצקין כשר
+תאריך הפקה 20:09 23.07.2026
+סה"כ בש"ח (כולל מע"מ) 114.73`;
+const parsedPaged = sandbox.parseSingleDocumentBlock({ text: pagedInvoiceText });
+assert.equal(parsedPaged.doc_type, 'חשבונית מס / קבלה');
+assert.equal(parsedPaged.doc_num, '275335707', 'Must extract real legal invoice number from line 1 instead of hashing line 0');
+
+// 15. Automatic Group-Order Friend Filtering, Two-Pass Credit Notes & Consolidated Payment Methods
+assert.equal(sandbox.classifySpecificPaymentMethod('Invoice: Wolt Enterprises Israel Ltd', 'he'), 'חיוב מינוי Wolt+');
+assert.equal(sandbox.classifySpecificPaymentMethod('Wolt Benefits: Wolt Enterprises Israel Ltd', 'he'), 'Wolt Benefits (Wolt Enterprises Israel Ltd)');
+assert.equal(sandbox.classifySpecificPaymentMethod('GDJKGBRM קופונים', 'he'), 'קופוני Wolt');
+
+const groupAndCreditRecs = [
+  // Credit note appears BEFORE original order (reverse-chronological Wolt PDF export!)
+  { doc_type: 'הודעת זיכוי', doc_num: '51980902', order_id: 'b'.repeat(24), cust_name: 'משתמש ראשי', place: 'אושי אושי | נתניה', total: 108, date: '09.04.2026', time: '13:50' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '100001', order_id: 'b'.repeat(24), cust_name: 'משתמש ראשי', place: 'אושי אושי | נתניה', total: 162.9, date: '06.04.2026', time: '22:50' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '100002', order_id: 'c'.repeat(24), cust_name: 'משתמש ראשי', place: 'פיצה סטורי | חיפה', total: 70, date: '07.04.2026', time: '19:00' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '100003', order_id: 'd'.repeat(24), cust_name: 'משתמש ראשי', place: 'אואזיס | נתניה', total: 80, date: '08.04.2026', time: '20:00' },
+  // Friend order in a Group Order
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '100004', order_id: 'd'.repeat(24), cust_name: 'חבר קבוצתי', place: 'אואזיס | נתניה', total: 95, date: '08.04.2026', time: '20:00' }
+];
+sandbox.__testRecs = groupAndCreditRecs;
+vm.runInContext(`appState.excludeFriendsExpenses = true; appState.dateFrom = ''; appState.dateTo = ''; appState.records = reconcileAndEnrichDataset(__testRecs);`, sandbox);
+const testRecsAfter = vm.runInContext('appState.records', sandbox);
+assert.equal(testRecsAfter[4].is_friend_expense, true, 'Group-order friend must be flagged automatically');
+assert.equal(testRecsAfter[1].is_friend_expense, false, 'Primary owner must NOT be flagged as friend');
+const statsNoFriends = sandbox.computeFullAnalytics();
+assert.equal(Number(statsNoFriends.actualOrdersGross.toFixed(2)), 312.9, 'Friend expense must be excluded by default');
+assert.equal(statsNoFriends.byMerchant['אושי אושי | נתניה'].credits, 108, 'Two-pass credit accounting must apply credit note appearing before original order');
+
+// 16. Supermarket Item RTL Reconstruction + Quantity + CSV Formula Sanitization + JSON Backup Settings + Production Static CSS
+const marketRuns = [
+  { str: 'חשבונית מס / קבלה מספר 888999', width: 120, transform: [1, 0, 0, 1, 300, 750] },
+  { str: 'מקום', width: 24, transform: [1, 0, 0, 1, 537, 700] },
+  { str: 'וולט מרקט | נתניה סנטר', width: 110, transform: [1, 0, 0, 1, 52, 700] },
+  { str: 'פריט מע"מ % כמות מחיר יחידה מחיר', width: 200, transform: [1, 0, 0, 1, 300, 620] },
+  { str: 'ליטר - מחיר מפוקח', width: 90, transform: [1, 0, 0, 1, 350, 580] },
+  { str: '1 3%', width: 27, transform: [1, 0, 0, 1, 443, 580] },
+  { str: 'חלב תנובה מהדרין', width: 87, transform: [1, 0, 0, 1, 474, 580] },
+  { str: '18%', width: 24, transform: [1, 0, 0, 1, 235, 580] },
+  { str: '3', width: 7, transform: [1, 0, 0, 1, 191, 580] },
+  { str: '7.27', width: 23, transform: [1, 0, 0, 1, 111, 580] },
+  { str: '21.81', width: 23, transform: [1, 0, 0, 1, 52, 580] },
+  { str: 'סה"כ בש"ח (כולל מע"מ) 21.81', width: 100, transform: [1, 0, 0, 1, 300, 120] }
+];
+const marketLines = sandbox.buildPdfPageLinesFromItems(marketRuns);
+const marketRec = sandbox.parseSingleDocumentBlock({ text: marketLines.join('\n'), lines: marketLines });
+assert.equal(marketRec.items[0], 'חלב תנובה מהדרין 3% 1 ליטר - מחיר מפוקח', 'Supermarket RTL item must be reconstructed in logical Hebrew order');
+assert.equal(marketRec.item_qtys['חלב תנובה מהדרין 3% 1 ליטר - מחיר מפוקח'], 3, 'Item quantity (3) must be extracted');
+
+assert.equal(sandbox.sanitizeCsvCell('=HYPERLINK("http://evil")'), '"\'=HYPERLINK(""http://evil"")"', 'CSV formula injection must be neutralized');
+assert.ok(!html.includes('cdn.tailwindcss.com'), 'Production HTML must use compiled styles.css instead of runtime Tailwind CDN');
+assert.ok(!html.includes('user-scalable=no'), 'Viewport meta must allow pinch-to-zoom (WCAG 2.1 AA)');
+assert.ok(!html.includes('wolt_pulse_android_apk_v7.zip'), 'Stale non-existent APK zip reference must be removed');
+
+const restoredBackup = sandbox.extractRecordsFromJsonString(JSON.stringify({
+  version: '7.1',
+  settings: { monthlyBudget: 2500, customCategoryRules: { 'Test Cafe': 'קפה מיוחד' }, excludeFriendsExpenses: false },
+  records: [{ place: 'Test Cafe', total: 45, date: '10.10.2026' }]
+}), 0);
+assert.equal(restoredBackup.length, 1);
+assert.equal(vm.runInContext('appState.monthlyBudget', sandbox), 2500, 'JSON backup import must restore monthlyBudget');
+assert.equal(vm.runInContext('appState.customCategoryRules["Test Cafe"]', sandbox), 'קפה מיוחד', 'JSON backup import must restore customCategoryRules');
+
+console.log('✅ All 16 WoltPulse v7.1 unit & regression test suites passed!');

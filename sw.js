@@ -1,10 +1,11 @@
-const CACHE_NAME = 'woltpulse-v7-cache-v4';
+const CACHE_NAME = 'woltpulse-v7-cache-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './styles.css?v=2',
   './logo.png?v=2',
+  './hero.jpg',
   './manifest.json',
-  'https://cdn.tailwindcss.com/3.4.17',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
