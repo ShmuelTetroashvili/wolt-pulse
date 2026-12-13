@@ -1,8 +1,8 @@
-const CACHE_NAME = 'woltpulse-v7-cache-v3';
+const CACHE_NAME = 'woltpulse-v7-cache-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './logo.png',
+  './logo.png?v=2',
   './manifest.json',
   'https://cdn.tailwindcss.com/3.4.17',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
