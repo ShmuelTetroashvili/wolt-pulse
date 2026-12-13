@@ -1,0 +1,7 @@
+# Never commit personal invoice files or OS/editor artifacts
+*.pdf
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
+node_modules/
