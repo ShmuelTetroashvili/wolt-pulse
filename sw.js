@@ -1,15 +1,21 @@
-const CACHE_NAME = 'woltpulse-v7-cache-v5';
+const CACHE_NAME = 'woltpulse-v8-cache-v1';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2',
+  './styles.css?v=3',
   './logo.png?v=2',
   './hero.jpg',
   './manifest.json',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+  './vendor/chart.umd.min.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf.worker.min.js',
+  './vendor/jszip.min.js',
+  './js/constants.js?v=8',
+  './js/storage.js?v=8',
+  './js/analytics.js?v=8',
+  './js/parser.js?v=8',
+  './js/charts.js?v=8',
+  './js/ui.js?v=8'
 ];
 
 self.addEventListener('install', (event) => {

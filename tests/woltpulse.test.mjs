@@ -5,8 +5,16 @@ import vm from 'node:vm';
 
 const htmlPath = path.resolve('index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
-const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>\s*<\/body>/);
-assert.ok(scriptMatch, 'Main inline <script> block must exist');
+const jsModuleFiles = [
+  'js/constants.js',
+  'js/storage.js',
+  'js/analytics.js',
+  'js/parser.js',
+  'js/charts.js',
+  'js/ui.js'
+];
+const combinedScript = jsModuleFiles.map(f => fs.readFileSync(path.resolve(f), 'utf8')).join('\n;\n');
+assert.ok(combinedScript.length > 10000, 'Modular js/ scripts must exist');
 
 // Lightweight DOM stub to evaluate core pure functions in Node
 const noop = () => {};
@@ -46,7 +54,7 @@ const sandbox = {
 };
 sandbox.window.document = sandbox.document;
 vm.createContext(sandbox);
-vm.runInContext(scriptMatch[1], sandbox);
+vm.runInContext(combinedScript, sandbox);
 
 // 1. XSS Escaping
 assert.equal(
@@ -414,4 +422,42 @@ assert.equal(restoredBackup.length, 1);
 assert.equal(vm.runInContext('appState.monthlyBudget', sandbox), 2500, 'JSON backup import must restore monthlyBudget');
 assert.equal(vm.runInContext('appState.customCategoryRules["Test Cafe"]', sandbox), 'קפה מיוחד', 'JSON backup import must restore customCategoryRules');
 
-console.log('✅ All 16 WoltPulse v7.1 unit & regression test suites passed!');
+console.log('✅ All 16 legacy & P0-P3 suites passed — running Suites 17-18 (v8.0 Upgrades)...');
+
+// 17. Section 1 & 3: Grocery RTL Unit Repair, ₪0 Item Exclusion, Wolt+ Paid Sub Tracking, Manual Exclude & Month Cross-Filter
+assert.equal(
+  sandbox.cleanItemLineText('ליטר 1.5 פרוט ווטר אבטיח 7.90'),
+  'פרוט ווטר אבטיח 1.5 ליטר',
+  'Leading RTL unit+quantity grocery item must be reordered cleanly'
+);
+
+sandbox.__v8Recs = [
+  { doc_type: 'אישור הזמנה (מינוי Wolt+)', doc_num: '90001', order_id: 'e'.repeat(24), place: 'Wolt+', total: 0, date: '01.01.2026' },
+  { doc_type: 'אישור הזמנה (מינוי Wolt+)', doc_num: '90002', order_id: 'f'.repeat(24), place: 'Wolt+', total: 39, date: '01.02.2026' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '90003', order_id: '1'.repeat(24), place: 'לתת לחגים', items: ['מארז מזון ₪50'], total: 0, date: '10.02.2026' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '90004', order_id: '2'.repeat(24), place: 'פיצה סטורי | חיפה', items: ['פיצה מרגריטה'], total: 72, date: '15.02.2026', tags: ['עבודה'], note: 'ארוחת צוות' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '90005', order_id: '3'.repeat(24), place: 'פיצה סטורי | חיפה', items: ['פיצה פפרוני'], total: 85, date: '16.02.2026', manual_exclude: true }
+];
+vm.runInContext(`appState.excludeFriendsExpenses = true; appState.dateFrom = ''; appState.dateTo = ''; appState.records = reconcileAndEnrichDataset(__v8Recs);`, sandbox);
+const v8Stats = sandbox.computeFullAnalytics();
+assert.equal(v8Stats.woltPlusDocs, 2, 'Total Wolt+ docs should include free trial');
+assert.equal(v8Stats.woltPlusPaidDocs, 1, 'woltPlusPaidDocs must exclude ₪0 free trials for accurate break-even math');
+assert.equal(v8Stats.actualOrdersGross, 72, 'Manually excluded record (₪85) must be excluded from personal totals');
+assert.equal(v8Stats.byItem['מארז מזון ₪50'], undefined, '₪0 donation items must be excluded from top dishes');
+assert.equal(v8Stats.byItem['פיצה מרגריטה'].count, 1);
+
+sandbox.filterByMonthKey('2026-02');
+assert.equal(vm.runInContext('appState.dateFrom', sandbox), '2026-02-01');
+assert.equal(vm.runInContext('appState.dateTo', sandbox), '2026-02-28');
+
+// 18. Section 4: 100% Offline Vendor Assets, Modular JS & Global Drag-Drop Presence
+for (const vf of ['vendor/chart.umd.min.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/jszip.min.js']) {
+  assert.ok(fs.existsSync(path.resolve(vf)), `Offline vendor file must exist: ${vf}`);
+}
+assert.ok(!html.includes('cdn.jsdelivr.net') && !html.includes('cdnjs.cloudflare.com'), 'index.html must load JS libraries locally from ./vendor/ with zero external JS CDNs');
+assert.ok(html.includes('id="global-drop-overlay"'), 'Global drag-and-drop overlay must exist in index.html');
+assert.equal(typeof sandbox.initGlobalDragAndDrop, 'function', 'initGlobalDragAndDrop must be defined');
+assert.equal(typeof sandbox.saveReceiptMetadata, 'function', 'saveReceiptMetadata must be defined');
+assert.ok(html.includes('WoltPulse v8.0'), 'Version badge must be synced to v8.0');
+
+console.log('✅ All 18 WoltPulse v8.0 unit & regression test suites passed!');
