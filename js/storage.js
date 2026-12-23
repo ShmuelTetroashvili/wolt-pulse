@@ -87,6 +87,7 @@
           darkMode: appState.darkMode,
           persistEnabled: appState.persistEnabled,
           excludeFriendsExpenses: appState.excludeFriendsExpenses,
+          budgetFoodOnly: appState.budgetFoodOnly,
           monthlyBudget: appState.monthlyBudget,
           customCategoryRules: appState.customCategoryRules
         });
@@ -158,7 +159,7 @@
       if (location.protocol === 'file:') {
         try {
           const manifestObj = {
-            name: 'WoltPulse v8.0',
+            name: 'WoltPulse v9.0',
             short_name: 'WoltPulse',
             display: 'standalone',
             background_color: '#0F172A',
@@ -222,7 +223,7 @@
         memInfo = `Used: ${(m.usedJSHeapSize / 1048576).toFixed(1)} MB / Total: ${(m.totalJSHeapSize / 1048576).toFixed(1)} MB / Limit: ${(m.jsHeapSizeLimit / 1048576).toFixed(1)} MB`;
       }
       return [
-        '=== WOLTPULSE v8.0 DIAGNOSTIC & ERROR REPORT ===',
+        '=== WOLTPULSE v9.0 DIAGNOSTIC & ERROR REPORT ===',
         `Timestamp: ${new Date().toISOString()}`,
         `UserAgent: ${navigator.userAgent}`,
         `Viewport: ${window.innerWidth}x${window.innerHeight}`,

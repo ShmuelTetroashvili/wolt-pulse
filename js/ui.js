@@ -1,4 +1,26 @@
-// WoltPulse v8.0 — UI Rendering, Insights, Invoices Explorer, Modals, Exports & Bootstrap
+// WoltPulse v9.0 — UI Rendering, Insights, Invoices Explorer, Merchant & Wrapped Modals, Bulk Actions, Undo & Bootstrap
+
+    let currentMerchantModalName = '';
+    let invoiceSearchDebounceTimer = null;
+    let lastVisibleInvoiceDocIdxs = [];
+    let pendingToastUndoFn = null;
+
+    function toggleSettingsMenu(ev) {
+      if (ev) ev.stopPropagation();
+      const menu = document.getElementById('settings-menu');
+      const btn = document.getElementById('btn-settings-toggle');
+      if (!menu) return;
+      const willShow = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willShow);
+      if (btn) btn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+    }
+
+    function hideSettingsMenu() {
+      const menu = document.getElementById('settings-menu');
+      const btn = document.getElementById('btn-settings-toggle');
+      if (menu) menu.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
 
     // ==================== RENDER FUNCTIONS ====================
     function renderStaticLabels() {
@@ -117,6 +139,42 @@
       setTxt('lbl-global-drop-title', appState.lang === 'he' ? 'שחרר כאן קובצי PDF, ZIP או JSON' : 'Drop PDF, ZIP, or JSON Files Here');
       setTxt('lbl-global-drop-sub', appState.lang === 'he' ? 'החילוץ והניתוח יתחילו אוטומטית ופרטית במכשיר שלך' : 'Extraction and analysis run automatically & privately on your device');
 
+      // v9.0 static labels (Settings menu, Wrapped, Export Guide, Bulk Actions, Modals, Undo)
+      const isHe = appState.lang === 'he';
+      setTxt('top-util-status', 'WoltPulse v9.0');
+      setTxt('lbl-settings-menu-title', isHe ? 'הגדרות וכלים' : 'Settings & Tools');
+      setTxt('lbl-settings-lang', isHe ? 'שפת ממשק' : 'Language');
+      setTxt('lbl-wrapped-btn-overview', 'Wolt Wrapped');
+      setTxt('lbl-wrapped-btn-insights', isHe ? 'כרטיס סיכום (Wolt Wrapped)' : 'Wolt Wrapped Card');
+      setTxt('lbl-export-guide-title', isHe ? '❓ איך מורידים את כל החשבוניות מ-Wolt תוך 30 שניות?' : '❓ How to export all your Wolt invoices in 30 seconds?');
+      const guideSteps = document.getElementById('export-guide-steps');
+      if (guideSteps) {
+        guideSteps.innerHTML = isHe
+          ? `<li>חפש בתיבת המייל שלך (Gmail / Outlook) את המילה <strong>Wolt</strong> או <strong>חשבונית</strong>.</li>
+             <li>שמור את קובצי ה-PDF המצורפים בתיקייה אחת (או כווץ אותם לקובץ <strong>ZIP</strong> אחד — גם PDF אחד מרובה עמודים עובד מצוין).</li>
+             <li>גרור את הקבצים לכל מקום על המסך באפליקציה או לחץ על אזור ההעלאה למעלה — הכל מעובד מקומית במכשיר שלך בפרטיות מלאה!</li>`
+          : `<li>Search your email inbox (Gmail / Outlook) for <strong>Wolt</strong> or <strong>receipt / invoice</strong>.</li>
+             <li>Save the attached PDF files into a folder (or zip them into one <strong>ZIP</strong> file — a single merged multi-page PDF works great too).</li>
+             <li>Drag &amp; drop the files anywhere on this window or tap the upload box below — everything runs 100% locally and privately on your device!</li>`;
+      }
+      setTxt('lbl-bulk-mode', isHe ? 'בחירה מרובה' : 'Multi-Select');
+      setTxt('btn-bulk-select-all', isHe ? 'בחר מוצגות' : 'Select Visible');
+      setTxt('btn-bulk-tag', isHe ? '🏷️ תגית' : '🏷️ Tag');
+      setTxt('btn-bulk-exclude', isHe ? '🚫 החרגה' : '🚫 Exclude');
+      setTxt('btn-bulk-delete', isHe ? '🗑️ מחק' : '🗑️ Delete');
+      setTxt('btn-merchant-view-invoices', isHe ? '🧾 צפה בכל החשבוניות' : '🧾 View All Invoices');
+      setTxt('btn-merchant-modal-done', isHe ? 'סגור' : 'Close');
+      setTxt('wrapped-modal-title', isHe ? '✨ Wolt Wrapped — כרטיס סיכום' : '✨ Wolt Wrapped — Summary Card');
+      setTxt('wrapped-modal-sub', isHe ? 'נוצר מקומית בפרטיות מלאה במכשיר שלך — מוכן להורדה או שיתוף' : 'Generated privately on your device — ready to download or share');
+      setTxt('lbl-wrapped-download', isHe ? 'הורד תמונה (PNG)' : 'Download PNG');
+      setTxt('lbl-wrapped-share', isHe ? 'שתף' : 'Share');
+      setTxt('btn-wrapped-done', isHe ? 'סגור' : 'Close');
+      setTxt('toast-undo-btn', isHe ? '↩ ביטול' : '↩ Undo');
+      const settingsBtn = document.getElementById('btn-settings-toggle');
+      if (settingsBtn) settingsBtn.title = isHe ? 'הגדרות וכלים' : 'Settings & Tools';
+      const themeBtn = document.getElementById('btn-theme-toggle');
+      if (themeBtn) themeBtn.title = isHe ? 'מצב כהה / בהיר' : 'Dark / Light Mode';
+
       const grpSel = document.getElementById('inv-group-filter');
       if (grpSel) {
         const curVal = grpSel.value;
@@ -148,9 +206,15 @@
       const hasAnyRecords = appState.records.length > 0;
       const hasData = stats.totalDocs > 0;
 
-      // Requirement 1: Strictly hide #overview-analytics-wrapper when 0 records exist at all!
+      // Requirement 1: Strictly hide #overview-analytics-wrapper when 0 records exist;
+      // v9.0 UX: Auto-hide marketing Hero Banner once user has data so KPIs start immediately!
+      const heroBanner = document.getElementById('overview-hero-banner');
       const emptyCta = document.getElementById('overview-empty-cta');
       const analyticsWrapper = document.getElementById('overview-analytics-wrapper');
+      if (heroBanner) {
+        heroBanner.style.display = hasAnyRecords ? 'none' : 'block';
+        heroBanner.classList.toggle('hidden', hasAnyRecords);
+      }
       if (emptyCta) {
         emptyCta.style.display = hasAnyRecords ? 'none' : 'block';
         emptyCta.classList.toggle('hidden', hasAnyRecords);
@@ -207,6 +271,7 @@
 
       // 1. Category Carousel (XSS-safe with delegated data-filter-cat)
       const carousel = document.getElementById('category-carousel');
+      if (!carousel) return;
       if (!hasData) {
         carousel.innerHTML = `<div class="text-xs text-slate-500 p-2">${isHe ? 'אין חשבוניות בטווח התאריכים שנבחר' : 'No invoices in selected date range'}</div>`;
       } else {
@@ -326,13 +391,27 @@
         </div>
       `).join('');
 
-      // 2b. Monthly Budget Tracker Card
+      // 2b. Monthly Budget Tracker Card (supports All Spending vs Food & Dining Only)
       const budgetTitle = document.getElementById('budget-card-title');
       const budgetSub = document.getElementById('budget-card-sub');
       const budgetInp = document.getElementById('monthly-budget-input');
       const budgetBody = document.getElementById('budget-card-body');
+      const foodBtn = document.getElementById('btn-budget-food-only');
+      const isFoodOnly = Boolean(appState.budgetFoodOnly);
       if (budgetTitle) budgetTitle.textContent = isHe ? 'תקציב חודשי ותחזית הוצאה' : 'Monthly Budget & Forecast';
-      if (budgetSub) budgetSub.textContent = isHe ? 'מעקב מול יעד ההוצאה החודשי שהגדרת' : 'Track latest month spend vs. your target';
+      if (budgetSub) {
+        budgetSub.textContent = isFoodOnly
+          ? (isHe ? 'אוכל ומסעדות בלבד (ללא סופר, פארם וקניות)' : 'Food & Dining only (excl. grocery & retail)')
+          : (isHe ? 'מעקב מול יעד ההוצאה החודשי שהגדרת' : 'Track latest month spend vs. your target');
+      }
+      if (foodBtn) {
+        foodBtn.textContent = isFoodOnly
+          ? (isHe ? '🍔 אוכל בלבד' : '🍔 Food Only')
+          : (isHe ? 'הכל' : 'All');
+        foodBtn.className = isFoodOnly
+          ? 'px-2.5 py-1 rounded-xl text-[11px] font-extrabold border border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200 transition shrink-0'
+          : 'px-2.5 py-1 rounded-xl text-[11px] font-extrabold border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 transition shrink-0';
+      }
       if (budgetInp) {
         budgetInp.placeholder = isHe ? '₪ יעד חודשי' : '₪ Target';
         if (document.activeElement !== budgetInp) {
@@ -342,13 +421,14 @@
       if (budgetBody) {
         const budget = Number(appState.monthlyBudget || 0);
         const monthLbl = stats.latestMonthKey ? stats.latestMonthKey.split('-').reverse().join('/') : (isHe ? 'חודש אחרון' : 'Latest Month');
-        const spent = stats.latestMonthSpend || 0;
+        const spent = isFoodOnly ? (stats.latestMonthFoodSpend || 0) : (stats.latestMonthSpend || 0);
+        const scopeSuffix = isFoodOnly ? (isHe ? ' (אוכל בלבד)' : ' (Food Only)') : '';
         if (budget <= 0) {
           budgetBody.innerHTML = `
             <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-slate-600 leading-relaxed">
               ${isHe
-                ? `הזן סכום יעד חודשי (למשל <strong>1000</strong>) כדי לעקוב אחר ההוצאה ב-<strong>${escapeHtml(monthLbl)}</strong> (${fmtILS(spent)}) ולקבל התראת חריגה.`
-                : `Enter a monthly budget target (e.g. <strong>1000</strong>) to track <strong>${escapeHtml(monthLbl)}</strong> spend (${fmtILS(spent)}) and forecast alerts.`}
+                ? `הזן סכום יעד חודשי (למשל <strong>1000</strong>) כדי לעקוב אחר ההוצאה ב-<strong>${escapeHtml(monthLbl)}</strong>${scopeSuffix} (${fmtILS(spent)}) ולקבל התראת חריגה.`
+                : `Enter a monthly budget target (e.g. <strong>1000</strong>) to track <strong>${escapeHtml(monthLbl)}</strong>${scopeSuffix} spend (${fmtILS(spent)}) and forecast alerts.`}
             </div>`;
         } else {
           const pct = Math.min(100, Math.round((spent / budget) * 100));
@@ -367,7 +447,7 @@
           }
           budgetBody.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-slate-700">${isHe ? `חודש ${escapeHtml(monthLbl)}:` : `Month ${escapeHtml(monthLbl)}:`} ${fmtILS(spent)} / ${fmtILS(budget)}</span>
+              <span class="font-bold text-slate-700">${isHe ? `חודש ${escapeHtml(monthLbl)}${scopeSuffix}:` : `Month ${escapeHtml(monthLbl)}${scopeSuffix}:`} ${fmtILS(spent)} / ${fmtILS(budget)}</span>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ltr-num ${isOver ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${realPct}%</span>
             </div>
             <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
@@ -517,7 +597,7 @@
         const dispCity = (m.cityObj && m.cityObj.verified) ? ` • ${escapeHtml(isHe ? m.cityObj.he : m.cityObj.en)}` : '';
         const avgBasket = m.net / Math.max(1, m.orders);
         return `
-          <div data-filter-merchant="${escapeHtml(m.mName)}" class="store-card cursor-pointer rounded-2xl bg-slate-50 hover:bg-white p-3.5 border border-slate-200/90 flex flex-col justify-between">
+          <div data-open-merchant="${escapeHtml(m.mName)}" tabindex="0" role="button" class="store-card cursor-pointer rounded-2xl bg-slate-50 hover:bg-white p-3.5 border border-slate-200/90 flex flex-col justify-between">
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 shadow-sm" style="background:${color}18; color:${color}">
@@ -894,7 +974,218 @@
       sel.value = cats.includes(cur) ? cur : 'ALL';
     }
 
+    function updateSearchClearBtn() {
+      const searchIn = document.getElementById('inv-search-input');
+      const clrBtn = document.getElementById('btn-clear-inv-search');
+      if (!clrBtn) return;
+      const hasText = Boolean(searchIn && searchIn.value.trim().length > 0);
+      clrBtn.classList.toggle('hidden', !hasText);
+    }
+
+    function onInvoiceSearchInput() {
+      updateSearchClearBtn();
+      if (invoiceSearchDebounceTimer) clearTimeout(invoiceSearchDebounceTimer);
+      invoiceSearchDebounceTimer = setTimeout(() => {
+        appState.invoicesVisibleLimit = 50;
+        renderInvoicesList();
+      }, 120);
+    }
+
+    function clearInvoiceSearch() {
+      const searchIn = document.getElementById('inv-search-input');
+      if (searchIn) searchIn.value = '';
+      updateSearchClearBtn();
+      appState.invoicesVisibleLimit = 50;
+      renderInvoicesList();
+    }
+
+    function setQuickTagFilter(tagVal) {
+      appState.activeTagFilter = (appState.activeTagFilter === tagVal) ? '' : (tagVal || '');
+      appState.invoicesVisibleLimit = 50;
+      renderInvoicesList();
+    }
+
+    function renderQuickTagChips() {
+      const bar = document.getElementById('inv-quick-tag-chips');
+      if (!bar) return;
+      const isHe = appState.lang === 'he';
+      const tagCounts = new Map();
+      let missingDateCount = 0;
+      let excludedCount = 0;
+
+      appState.records.forEach(r => {
+        if (r.date_missing || !r.date) missingDateCount++;
+        if (r.manual_exclude) excludedCount++;
+        if (Array.isArray(r.tags)) {
+          r.tags.forEach(tg => {
+            const clean = String(tg || '').trim();
+            if (clean) tagCounts.set(clean, (tagCounts.get(clean) || 0) + 1);
+          });
+        }
+      });
+
+      const items = [];
+      tagCounts.forEach((cnt, tg) => {
+        items.push({ key: tg, label: `🏷️ ${tg} (${cnt})` });
+      });
+      if (missingDateCount > 0) {
+        items.push({ key: '__missing_date__', label: isHe ? `⚠️ ללא תאריך (${missingDateCount})` : `⚠️ Missing Date (${missingDateCount})` });
+      }
+      if (excludedCount > 0) {
+        items.push({ key: '__excluded__', label: isHe ? `🚫 מוחרגים (${excludedCount})` : `🚫 Excluded (${excludedCount})` });
+      }
+
+      if (items.length === 0) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <span class="text-[11px] font-bold text-slate-500">${isHe ? 'סינון מהיר:' : 'Quick Filters:'}</span>
+        ${items.map(it => {
+          const active = appState.activeTagFilter === it.key;
+          const cls = active
+            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+            : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200';
+          return `<button type="button" data-quick-tag="${escapeHtml(it.key)}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition ${cls}">${escapeHtml(it.label)}</button>`;
+        }).join('')}
+      `;
+    }
+
+    function toggleBulkSelectMode() {
+      appState.bulkSelectMode = !appState.bulkSelectMode;
+      if (!appState.bulkSelectMode) appState.selectedDocIdxs = [];
+      updateBulkBarUI();
+      renderInvoicesList();
+    }
+
+    function toggleInvoiceBulkSelect(docIdx, ev) {
+      if (ev) ev.stopPropagation();
+      const idx = Number(docIdx);
+      const pos = appState.selectedDocIdxs.indexOf(idx);
+      if (pos >= 0) appState.selectedDocIdxs.splice(pos, 1);
+      else appState.selectedDocIdxs.push(idx);
+      updateBulkBarUI();
+      renderInvoicesList();
+    }
+
+    function toggleSelectAllVisibleInvoices() {
+      if (!lastVisibleInvoiceDocIdxs.length) return;
+      const allSelected = lastVisibleInvoiceDocIdxs.every(id => appState.selectedDocIdxs.includes(id));
+      if (allSelected) {
+        appState.selectedDocIdxs = appState.selectedDocIdxs.filter(id => !lastVisibleInvoiceDocIdxs.includes(id));
+      } else {
+        const set = new Set(appState.selectedDocIdxs);
+        lastVisibleInvoiceDocIdxs.forEach(id => set.add(id));
+        appState.selectedDocIdxs = Array.from(set);
+      }
+      updateBulkBarUI();
+      renderInvoicesList();
+    }
+
+    function updateBulkBarUI() {
+      const isHe = appState.lang === 'he';
+      const bar = document.getElementById('inv-bulk-bar');
+      const toggleBtn = document.getElementById('btn-toggle-bulk-mode');
+      const countEl = document.getElementById('bulk-selected-count');
+      if (bar) bar.classList.toggle('hidden', !appState.bulkSelectMode);
+      if (toggleBtn) {
+        toggleBtn.className = appState.bulkSelectMode
+          ? 'px-3 py-1 rounded-xl bg-[#009DE0] text-white border border-[#009DE0] text-xs font-extrabold transition shadow-sm'
+          : 'px-3 py-1 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0077AC] border border-sky-200 text-xs font-extrabold transition';
+      }
+      if (countEl) {
+        const n = appState.selectedDocIdxs.length;
+        countEl.textContent = isHe ? `${n} נבחרו` : `${n} selected`;
+      }
+    }
+
+    function applyBulkTagPrompt() {
+      const isHe = appState.lang === 'he';
+      if (!appState.selectedDocIdxs.length) {
+        showToast(isHe ? 'בחר לפחות חשבונית אחת תחילה' : 'Select at least one invoice first', 'ℹ️');
+        return;
+      }
+      const tag = typeof window.prompt === 'function'
+        ? window.prompt(isHe ? 'הזן שם תגית להוספה לחשבוניות שנבחרו (למשל: עבודה, להחזר מעסיק):' : 'Enter tag to add to selected invoices (e.g. Work, Reimbursable):')
+        : '';
+      const cleanTag = String(tag || '').trim();
+      if (!cleanTag) return;
+      applyBulkTag(cleanTag);
+    }
+
+    function applyBulkTag(cleanTag) {
+      const isHe = appState.lang === 'he';
+      const selSet = new Set(appState.selectedDocIdxs);
+      let updated = 0;
+      appState.records.forEach(r => {
+        if (selSet.has(r.doc_idx)) {
+          if (!Array.isArray(r.tags)) r.tags = [];
+          if (!r.tags.includes(cleanTag)) r.tags.push(cleanTag);
+          updated++;
+        }
+      });
+      persistStateToLocal();
+      renderAll();
+      showToast(
+        isHe ? `תגית "${cleanTag}" נוספה ל-${updated} חשבוניות` : `Tag "${cleanTag}" added to ${updated} invoices`,
+        '🏷️'
+      );
+    }
+
+    function applyBulkExcludeToggle() {
+      const isHe = appState.lang === 'he';
+      if (!appState.selectedDocIdxs.length) {
+        showToast(isHe ? 'בחר לפחות חשבונית אחת תחילה' : 'Select at least one invoice first', 'ℹ️');
+        return;
+      }
+      const selSet = new Set(appState.selectedDocIdxs);
+      const selectedRecs = appState.records.filter(r => selSet.has(r.doc_idx));
+      const allCurrentlyExcluded = selectedRecs.every(r => Boolean(r.manual_exclude));
+      const targetVal = !allCurrentlyExcluded;
+      selectedRecs.forEach(r => { r.manual_exclude = targetVal; });
+      persistStateToLocal();
+      renderAll();
+      showToast(
+        targetVal
+          ? (isHe ? `${selectedRecs.length} חשבוניות הוחרגו מחישובי ההוצאות` : `${selectedRecs.length} invoices excluded from totals`)
+          : (isHe ? `${selectedRecs.length} חשבוניות הוחזרו לחישובי ההוצאות` : `${selectedRecs.length} invoices restored to totals`),
+        '🚫'
+      );
+    }
+
+    function applyBulkDelete() {
+      const isHe = appState.lang === 'he';
+      if (!appState.selectedDocIdxs.length) {
+        showToast(isHe ? 'בחר לפחות חשבונית אחת תחילה' : 'Select at least one invoice first', 'ℹ️');
+        return;
+      }
+      const selSet = new Set(appState.selectedDocIdxs);
+      const snapshot = appState.records.map(r => JSON.parse(JSON.stringify(r)));
+      const delCount = appState.records.filter(r => selSet.has(r.doc_idx)).length;
+      if (!delCount) return;
+
+      appState.records = reconcileAndEnrichDataset(appState.records.filter(r => !selSet.has(r.doc_idx)));
+      appState.selectedDocIdxs = [];
+      appState.bulkSelectMode = false;
+      persistStateToLocal();
+      renderAll();
+      showUndoToast(
+        isHe ? `נמחקו ${delCount} חשבוניות` : `Deleted ${delCount} invoices`,
+        '🗑️',
+        () => {
+          appState.records = reconcileAndEnrichDataset(snapshot);
+          persistStateToLocal();
+          renderAll();
+          showToast(isHe ? `שוחזרו ${delCount} חשבוניות בהצלחה` : `Restored ${delCount} invoices`, '↩️');
+        }
+      );
+    }
+
     function onInvoiceFilterChanged() {
+      updateSearchClearBtn();
       appState.invoicesVisibleLimit = 50;
       renderInvoicesList();
     }
@@ -933,6 +1224,7 @@
       if (grpSel) grpSel.value = 'ALL';
       if (catSel) catSel.value = 'ALL';
       if (searchIn) searchIn.value = queryText || '';
+      updateSearchClearBtn();
       appState.invoicesVisibleLimit = 50;
       renderInvoicesList();
     }
@@ -946,6 +1238,8 @@
       if (catSel) catSel.value = 'ALL';
       if (searchIn) searchIn.value = '';
       if (sortSel) sortSel.value = 'date_desc';
+      appState.activeTagFilter = '';
+      updateSearchClearBtn();
       appState.invoicesVisibleLimit = 50;
       renderInvoicesList();
     }
@@ -976,16 +1270,30 @@
       }
 
       filterCard?.classList.remove('hidden');
+      renderQuickTagChips();
+      updateBulkBarUI();
+      updateSearchClearBtn();
 
       const q = (document.getElementById('inv-search-input')?.value || '').trim().toLowerCase();
       const grp = document.getElementById('inv-group-filter')?.value || 'ALL';
       const cat = document.getElementById('inv-cat-filter')?.value || 'ALL';
       const sortBy = document.getElementById('inv-sort-select')?.value || 'date_desc';
+      const activeTag = appState.activeTagFilter || '';
 
-      const dateScopedRecords = getDateFilteredRecords();
+      const baseRecords = activeTag === '__excluded__'
+        ? appState.records.filter(r => Boolean(r.manual_exclude))
+        : getDateFilteredRecords();
+      const dateScopedRecords = baseRecords;
       const filtered = dateScopedRecords.filter(r => {
         if (grp !== 'ALL' && r.acct_group !== grp) return false;
         if (cat !== 'ALL' && r.category !== cat) return false;
+        if (activeTag) {
+          if (activeTag === '__missing_date__') {
+            if (!r.date_missing && r.date) return false;
+          } else if (activeTag !== '__excluded__') {
+            if (!Array.isArray(r.tags) || !r.tags.includes(activeTag)) return false;
+          }
+        }
         if (q) {
           const payNames = (r.payments || []).map(p => `${p[0]} ${classifySpecificPaymentMethod(p[0], appState.lang)}`).join(' ');
           const cityStr = (r.cityObj && r.cityObj.verified) ? `${r.cityObj.he} ${r.cityObj.en}` : '';
@@ -1046,8 +1354,10 @@
       };
 
       if (!container) return;
+      if (typeof renderActiveFilterChips === 'function') renderActiveFilterChips();
 
       if (filtered.length === 0) {
+        lastVisibleInvoiceDocIdxs = [];
         pagBar?.classList.add('hidden');
         container.innerHTML = `
           <div class="bg-white rounded-3xl p-8 text-center text-slate-500 border border-slate-200">
@@ -1059,6 +1369,7 @@
       }
 
       const visibleSlice = filtered.slice(0, appState.invoicesVisibleLimit);
+      lastVisibleInvoiceDocIdxs = visibleSlice.map(r => Number(r.doc_idx));
       if (pagBar) {
         const hasMore = filtered.length > visibleSlice.length;
         pagBar.classList.toggle('hidden', !hasMore);
@@ -1097,9 +1408,18 @@
           ? `<div class="text-[11px] text-sky-700 font-medium truncate">📝 ${escapeHtml(r.note)}</div>`
           : '';
 
+        const isSelected = appState.bulkSelectMode && appState.selectedDocIdxs.includes(Number(r.doc_idx));
+        const bulkCheckboxHtml = appState.bulkSelectMode
+          ? `<input type="checkbox" ${isSelected ? 'checked' : ''} onclick="toggleInvoiceBulkSelect(${Number(r.doc_idx)}, event)" aria-label="Select invoice" class="w-4 h-4 accent-[#009DE0] shrink-0 cursor-pointer" />`
+          : '';
+        const cardClickAction = appState.bulkSelectMode
+          ? `toggleInvoiceBulkSelect(${Number(r.doc_idx)}, event)`
+          : `openReceiptModal(${Number(r.doc_idx)})`;
+
         return `
-          <div tabindex="0" role="button" onclick="openReceiptModal(${Number(r.doc_idx)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openReceiptModal(${Number(r.doc_idx)});}" class="bg-white hover:bg-sky-50/40 focus:outline-none focus:ring-2 focus:ring-[#009DE0] cursor-pointer rounded-2xl p-3.5 shadow-sm border border-slate-200/80 transition flex flex-wrap items-center justify-between gap-3">
+          <div tabindex="0" role="button" onclick="${cardClickAction}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${cardClickAction};}" class="bg-white hover:bg-sky-50/40 focus:outline-none focus:ring-2 focus:ring-[#009DE0] cursor-pointer rounded-2xl p-3.5 shadow-sm border ${isSelected ? 'border-[#009DE0] ring-2 ring-sky-200' : 'border-slate-200/80'} transition flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0 flex-1">
+              ${bulkCheckboxHtml}
               <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0" style="background:${color}18; color:${color}">
                 ${escapeHtml(meta.icon)}
               </div>
@@ -1299,6 +1619,22 @@
           <span class="font-bold text-xs">${isHe ? 'סה"כ במסמך (כולל מע"מ):' : 'Document Total (incl. VAT):'}</span>
           <span class="text-base font-black">${fmtILS(rec.total)}</span>
         </div>
+        <details class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <summary class="font-extrabold text-slate-800 cursor-pointer select-none">✏️ ${isHe ? 'תיקון ידני של תאריך או סכום' : 'Manually Edit Date or Amount'}</summary>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <label class="space-y-1">
+              <span class="text-[11px] font-bold text-slate-500">${isHe ? 'תאריך:' : 'Date:'}</span>
+              <input type="date" id="modal-edit-date" value="${escapeHtml(rec.isoDate || '')}" class="w-full rounded-xl bg-white border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-900 ltr-num" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[11px] font-bold text-slate-500">${isHe ? 'סכום (₪):' : 'Total (₪):'}</span>
+              <input type="number" step="0.01" min="0" id="modal-edit-total" value="${Number(rec.total || 0).toFixed(2)}" class="w-full rounded-xl bg-white border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-900 ltr-num" />
+            </label>
+          </div>
+          <button type="button" onclick="saveReceiptEdits(${Number(rec.doc_idx)})" class="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-extrabold text-xs transition">
+            💾 ${isHe ? 'שמור תיקון תאריך / סכום' : 'Save Date / Amount Correction'}
+          </button>
+        </details>
         <div class="pt-1 flex justify-end">
           <button onclick="deleteSingleRecord(${Number(rec.doc_idx)})" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition">
             🗑️ ${isHe ? 'מחק חשבונית זו מהמסד' : 'Delete This Invoice'}
@@ -1307,6 +1643,29 @@
       `;
 
       document.getElementById('receipt-modal').classList.remove('hidden');
+    }
+
+    function saveReceiptEdits(docIdx) {
+      const rec = appState.records.find(r => r.doc_idx === docIdx);
+      if (!rec) return;
+      const isHe = appState.lang === 'he';
+      const dateInp = document.getElementById('modal-edit-date');
+      const totalInp = document.getElementById('modal-edit-total');
+      if (dateInp && dateInp.value && /^\d{4}-\d{2}-\d{2}$/.test(dateInp.value)) {
+        const [y, m, d] = dateInp.value.split('-');
+        rec.date = `${d}.${m}.${y}`;
+      }
+      if (totalInp && totalInp.value !== '') {
+        const parsedTot = Number(totalInp.value);
+        if (Number.isFinite(parsedTot) && parsedTot >= 0) {
+          rec.total = Number(parsedTot.toFixed(2));
+        }
+      }
+      reconcileAndEnrichDataset(appState.records);
+      persistStateToLocal();
+      renderAll();
+      openReceiptModal(rec.doc_idx);
+      showToast(isHe ? 'תאריך וסכום החשבונית עודכנו בהצלחה' : 'Invoice date & amount updated', '✏️');
     }
 
     function toggleReceiptTag(docIdx, tagName) {
@@ -1345,19 +1704,426 @@
       const rec = appState.records.find(r => r.doc_idx === docIdx);
       if (!rec) return;
       const isHe = appState.lang === 'he';
-      const ok = typeof window.confirm === 'function'
-        ? window.confirm(isHe ? `למחוק את החשבונית מ-"${rec.norm_place || rec.place}" (${rec.date || ''})?` : `Delete invoice from "${rec.norm_place || rec.place}" (${rec.date || ''})?`)
-        : true;
-      if (!ok) return;
+      const snapshot = appState.records.map(r => JSON.parse(JSON.stringify(r)));
+      const merchLabel = translateMerchant(rec.norm_place || rec.place || '');
       appState.records = reconcileAndEnrichDataset(appState.records.filter(r => r.doc_idx !== docIdx));
       hideReceiptModal();
       persistStateToLocal();
       renderAll();
-      showToast(isHe ? 'החשבונית הוסרה מהמסד' : 'Invoice deleted from dataset', '🗑️');
+      showUndoToast(
+        isHe ? `החשבונית מ-"${merchLabel}" הוסרה` : `Deleted invoice from "${merchLabel}"`,
+        '🗑️',
+        () => {
+          appState.records = reconcileAndEnrichDataset(snapshot);
+          persistStateToLocal();
+          renderAll();
+          showToast(isHe ? 'החשבונית שוחזרה בהצלחה' : 'Invoice restored', '↩️');
+        }
+      );
+    }
+
+    // ==================== MERCHANT DRILLDOWN MODAL ====================
+    function openMerchantModal(merchName) {
+      const modal = document.getElementById('merchant-modal');
+      if (!modal || !merchName) return;
+      const stats = computeFullAnalytics();
+      const m = stats.byMerchant && stats.byMerchant[merchName];
+      if (!m) {
+        filterInvoicesByMerchant(merchName);
+        return;
+      }
+      currentMerchantModalName = merchName;
+      const isHe = appState.lang === 'he';
+      const meta = getCategoryMeta(m.cat);
+      const color = safeCssColor(meta.color);
+      const net = Number((m.gross - m.credits).toFixed(2));
+      const ordersCount = Math.max(1, m.orders.size);
+      const avgBasket = net / ordersCount;
+
+      const iconEl = document.getElementById('merchant-modal-icon');
+      const titleEl = document.getElementById('merchant-modal-title');
+      const subEl = document.getElementById('merchant-modal-sub');
+      const bodyEl = document.getElementById('merchant-modal-body');
+
+      if (iconEl) {
+        iconEl.textContent = meta.icon;
+        iconEl.style.background = `${color}18`;
+        iconEl.style.color = color;
+      }
+      if (titleEl) titleEl.textContent = translateMerchant(merchName);
+      if (subEl) {
+        const cityStr = (m.cityObj && m.cityObj.verified) ? ` • 📍 ${isHe ? m.cityObj.he : m.cityObj.en}` : '';
+        subEl.textContent = `${isHe ? meta.he : meta.en}${cityStr}`;
+      }
+
+      // Compute average ordering frequency in days
+      const uniqueDates = Array.from(new Set(m.dates || [])).sort();
+      let freqText = isHe ? 'הזמנה בודדת' : 'Single order';
+      if (uniqueDates.length >= 2) {
+        const firstDt = new Date(uniqueDates[0] + 'T12:00:00');
+        const lastDt = new Date(uniqueDates[uniqueDates.length - 1] + 'T12:00:00');
+        const spanDays = Math.max(1, Math.round((lastDt - firstDt) / 86400000));
+        const avgEvery = Math.max(1, Math.round(spanDays / (uniqueDates.length - 1)));
+        freqText = isHe ? `כל ~${avgEvery} ימים` : `Every ~${avgEvery} days`;
+      }
+
+      // Top 3 ordered dishes at this merchant
+      const topDishes = Object.entries(m.items || {})
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3);
+
+      const dishesHtml = topDishes.length > 0 ? `
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+          <div class="font-extrabold text-slate-900">🍽️ ${isHe ? 'המנות המוזמנות ביותר כאן:' : 'Your Top Dishes Here:'}</div>
+          ${topDishes.map(([dish, cnt], i) => `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-700 font-semibold truncate">#${i + 1} ${escapeHtml(dish)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-[#0077AC] font-extrabold text-[10px] shrink-0 ltr-num">${cnt}×</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
+      // Monthly spend bars at this merchant
+      const mMonths = Object.entries(m.byMonth || {}).filter(([, val]) => val > 0).sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
+      const maxMo = mMonths.length ? Math.max(...mMonths.map(x => x[1])) : 1;
+      const monthlyHtml = mMonths.length > 0 ? `
+        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div class="font-extrabold text-slate-900">📅 ${isHe ? 'הוצאה חודשית בבית עסק זה:' : 'Monthly Spend at This Venue:'}</div>
+          <div class="space-y-1.5">
+            ${mMonths.map(([ym, val]) => {
+              const [y, mo] = ym.split('-');
+              const pct = Math.max(8, Math.round((val / maxMo) * 100));
+              return `
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="w-12 font-bold text-slate-500 ltr-num shrink-0">${mo}/${y.slice(2)}</span>
+                  <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div class="h-full bg-[#009DE0] rounded-full" style="width:${pct}%"></div>
+                  </div>
+                  <span class="font-extrabold text-slate-900 shrink-0">${fmtILS(val)}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      if (bodyEl) {
+        bodyEl.innerHTML = `
+          <div class="grid grid-cols-2 gap-2">
+            <div class="p-3 rounded-2xl bg-sky-50/70 border border-sky-200/80">
+              <div class="text-[10px] font-bold text-slate-500">${isHe ? 'סה"כ נטו' : 'Total Net Spend'}</div>
+              <div class="text-base font-black text-slate-900 mt-0.5">${fmtILS(net)}</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[10px] font-bold text-slate-500">${isHe ? 'הזמנות / סל ממוצע' : 'Orders / Avg Basket'}</div>
+              <div class="text-sm font-black text-slate-900 mt-0.5">${ordersCount} • ${fmtILS(avgBasket)}</div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[10px] font-bold text-slate-500">${isHe ? 'תדירות הזמנה' : 'Order Frequency'}</div>
+              <div class="font-extrabold text-slate-800 mt-0.5">${escapeHtml(freqText)}</div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[10px] font-bold text-slate-500">${isHe ? 'הזמנה אחרונה' : 'Last Order'}</div>
+              <div class="font-extrabold text-slate-800 mt-0.5 ltr-num">${uniqueDates.length ? escapeHtml(uniqueDates[uniqueDates.length - 1].split('-').reverse().join('.')) : '-'}</div>
+            </div>
+          </div>
+          ${dishesHtml}
+          ${monthlyHtml}
+        `;
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function hideMerchantModal() {
+      const m = document.getElementById('merchant-modal');
+      if (m) m.classList.add('hidden');
+    }
+
+    function closeMerchantModal(e) {
+      if (e.target.id === 'merchant-modal') hideMerchantModal();
+    }
+
+    function viewCurrentMerchantInvoices() {
+      const name = currentMerchantModalName;
+      hideMerchantModal();
+      if (name) filterInvoicesByMerchant(name);
+    }
+
+    // ==================== WOLT WRAPPED SHAREABLE SUMMARY CARD ====================
+    function openWrappedModal() {
+      const isHe = appState.lang === 'he';
+      if (appState.records.length === 0) {
+        showToast(isHe ? 'העלה חשבוניות תחילה כדי ליצור Wolt Wrapped' : 'Upload invoices first to generate Wolt Wrapped', 'ℹ️');
+        return;
+      }
+      const modal = document.getElementById('wrapped-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      renderWrappedCanvas(computeFullAnalytics(), true);
+    }
+
+    function hideWrappedModal() {
+      const m = document.getElementById('wrapped-modal');
+      if (m) m.classList.add('hidden');
+    }
+
+    function closeWrappedModal(e) {
+      if (e.target.id === 'wrapped-modal') hideWrappedModal();
+    }
+
+    function drawWrappedContent(canvas, stats, logoImg) {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const W = canvas.width;
+      const H = canvas.height;
+      const isHe = appState.lang === 'he';
+
+      // Background gradient
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#0F172A');
+      bg.addColorStop(0.5, '#005B8A');
+      bg.addColorStop(1, '#009DE0');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Decorative translucent glow orbs
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 48, 8, 0.22)';
+      ctx.beginPath();
+      ctx.arc(W - 110, 140, 220, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      ctx.beginPath();
+      ctx.arc(120, H - 180, 260, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const drawRoundedRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+
+      // Top Header: Yuho Mascot Logo + Title
+      ctx.textAlign = 'center';
+      if (logoImg) {
+        ctx.save();
+        drawRoundedRect(W / 2 - 72, 64, 144, 144, 34);
+        ctx.clip();
+        ctx.drawImage(logoImg, W / 2 - 72, 64, 144, 144);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 4;
+        drawRoundedRect(W / 2 - 72, 64, 144, 144, 34);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 54px Heebo, Inter, sans-serif';
+      ctx.fillText('WoltPulse Wrapped', W / 2, 272);
+
+      // Date span pill
+      const mKeys = Object.keys(stats.byMonth || {}).sort();
+      const spanText = mKeys.length >= 2
+        ? `${mKeys[0].split('-').reverse().join('/')} – ${mKeys[mKeys.length - 1].split('-').reverse().join('/')}`
+        : (mKeys.length === 1 ? mKeys[0].split('-').reverse().join('/') : (isHe ? 'כל התקופה' : 'All Time'));
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      drawRoundedRect(W / 2 - 190, 294, 380, 46, 23);
+      ctx.fill();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.font = '700 24px Heebo, Inter, sans-serif';
+      ctx.fillText(spanText, W / 2, 325);
+
+      // Hero Stat Card: Total Net Spend + Orders
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      drawRoundedRect(70, 376, W - 140, 210, 34);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#BAE6FD';
+      ctx.font = '700 28px Heebo, Inter, sans-serif';
+      ctx.fillText(isHe ? 'סה״כ צריכה נטו' : 'TOTAL NET CONSUMPTION', W / 2, 428);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 76px Heebo, Inter, sans-serif';
+      ctx.fillText(`₪${Number(stats.totalConsumptionNet || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`, W / 2, 514);
+
+      const merchCount = Object.keys(stats.byMerchant || {}).length;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '700 24px Heebo, Inter, sans-serif';
+      ctx.fillText(
+        isHe
+          ? `${stats.uniqueConsumptionOrders} הזמנות • ${merchCount} בתי עסק שונים`
+          : `${stats.uniqueConsumptionOrders} Orders • ${merchCount} Distinct Merchants`,
+        W / 2,
+        560
+      );
+
+      // Compute Highlights
+      const topMerch = Object.entries(stats.byMerchant || {})
+        .map(([n, v]) => ({ name: translateMerchant(n), net: v.gross - v.credits, orders: v.orders.size }))
+        .sort((a, b) => b.orders - a.orders || b.net - a.net)[0];
+      const topDish = Object.values(stats.byItem || {}).sort((a, b) => b.count - a.count)[0];
+      const dayNames = isHe ? ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'] : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      let peakDay = 0;
+      for (let d = 1; d < 7; d++) if ((stats.byWeekday[d] || 0) > (stats.byWeekday[peakDay] || 0)) peakDay = d;
+      const wpNetRoi = Number(((stats.totalWoltPlusSaved || 0) - (stats.woltPlusGross || 0)).toFixed(0));
+
+      const trunc = (s, n) => {
+        const str = String(s || '-');
+        return str.length > n ? str.slice(0, n - 1) + '…' : str;
+      };
+
+      const cards = [
+        {
+          icon: '🏆',
+          lbl: isHe ? 'המקום הקבוע #1' : '#1 FAVORITE SPOT',
+          val: topMerch ? trunc(topMerch.name, 22) : '-',
+          sub: topMerch ? (isHe ? `${topMerch.orders} הזמנות • ₪${Math.round(topMerch.net).toLocaleString('en-US')}` : `${topMerch.orders} orders • ₪${Math.round(topMerch.net).toLocaleString('en-US')}`) : ''
+        },
+        {
+          icon: '🍽️',
+          lbl: isHe ? 'המנה המוזמנת #1' : '#1 TOP DISH',
+          val: topDish ? trunc(topDish.name, 22) : '-',
+          sub: topDish ? (isHe ? `הוזמנה ${topDish.count} פעמים` : `Ordered ${topDish.count} times`) : ''
+        },
+        {
+          icon: '📅',
+          lbl: isHe ? 'יום השיא שלך' : 'PEAK ORDER DAY',
+          val: isHe ? `יום ${dayNames[peakDay]}` : dayNames[peakDay],
+          sub: `₪${Math.round(stats.byWeekday[peakDay] || 0).toLocaleString('en-US')}`
+        },
+        {
+          icon: '⚡',
+          lbl: isHe ? 'חיסכון Wolt+' : 'WOLT+ SAVINGS',
+          val: `₪${Math.round(stats.totalWoltPlusSaved || 0).toLocaleString('en-US')}`,
+          sub: isHe
+            ? `${stats.woltPlusFreeDeliveryOrdersCount} משלוחי חינם (רווח ${wpNetRoi >= 0 ? '+' : ''}₪${wpNetRoi})`
+            : `${stats.woltPlusFreeDeliveryOrdersCount} free deliveries (ROI ${wpNetRoi >= 0 ? '+' : ''}₪${wpNetRoi})`
+        }
+      ];
+
+      const cardW = 456;
+      const cardH = 260;
+      const startX = 70;
+      const startY = 620;
+      const gap = 28;
+      cards.forEach((c, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const x = startX + col * (cardW + gap);
+        const y = startY + row * (cardH + gap);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+        drawRoundedRect(x, y, cardW, cardH, 28);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '44px Heebo, Inter, sans-serif';
+        ctx.fillText(c.icon, x + cardW / 2, y + 66);
+
+        ctx.fillStyle = '#BAE6FD';
+        ctx.font = '700 22px Heebo, Inter, sans-serif';
+        ctx.fillText(c.lbl, x + cardW / 2, y + 114);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 32px Heebo, Inter, sans-serif';
+        ctx.fillText(c.val, x + cardW / 2, y + 172);
+
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '600 21px Heebo, Inter, sans-serif';
+        ctx.fillText(c.sub, x + cardW / 2, y + 218);
+      });
+
+      // Footer branding
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = '700 24px Heebo, Inter, sans-serif';
+      ctx.fillText('WoltPulse v9.0 • 100% Private Local Analytics', W / 2, H - 60);
+    }
+
+    function renderWrappedCanvas(stats, includeLogo = true) {
+      const canvas = document.getElementById('wrapped-canvas');
+      if (!canvas) return;
+      if (!includeLogo || typeof Image === 'undefined') {
+        drawWrappedContent(canvas, stats, null);
+        return;
+      }
+      drawWrappedContent(canvas, stats, null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => drawWrappedContent(canvas, stats, img);
+      img.onerror = () => drawWrappedContent(canvas, stats, null);
+      img.src = './logo.png?v=2';
+    }
+
+    function exportWrappedDataUrlSafe() {
+      const canvas = document.getElementById('wrapped-canvas');
+      if (!canvas) return '';
+      try {
+        return canvas.toDataURL('image/png');
+      } catch (_) {
+        // Fallback if local file:// origin tainted canvas via external logo image
+        renderWrappedCanvas(computeFullAnalytics(), false);
+        try { return canvas.toDataURL('image/png'); } catch (__) { return ''; }
+      }
+    }
+
+    function downloadWrappedPng() {
+      const isHe = appState.lang === 'he';
+      const dataUrl = exportWrappedDataUrlSafe();
+      if (!dataUrl) {
+        showToast(isHe ? 'לא ניתן לייצא תמונה בדפדפן זה' : 'Could not export image in this browser', '⚠️');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `woltpulse_wrapped_${new Date().toISOString().slice(0, 10)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast(isHe ? 'כרטיס Wolt Wrapped הורד בהצלחה!' : 'Wolt Wrapped PNG downloaded!', '✨');
+    }
+
+    async function shareWrappedPng() {
+      const isHe = appState.lang === 'he';
+      const dataUrl = exportWrappedDataUrlSafe();
+      if (!dataUrl) return downloadWrappedPng();
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], 'woltpulse_wrapped.png', { type: 'image/png' });
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+          await navigator.share({
+            title: 'WoltPulse Wrapped',
+            text: isHe ? 'סיכום הוצאות ה-Wolt שלי מ-WoltPulse!' : 'My Wolt spending summary from WoltPulse!',
+            files: [file]
+          });
+          return;
+        }
+      } catch (_) {
+        // Fallback to direct download if Web Share API is unavailable or cancelled
+      }
+      downloadWrappedPng();
     }
 
     function hideReceiptModal() {
-      document.getElementById('receipt-modal').classList.add('hidden');
+      const m = document.getElementById('receipt-modal');
+      if (m) m.classList.add('hidden');
     }
 
     function closeReceiptModal(e) {
@@ -1365,11 +2131,13 @@
     }
 
     function openApkModal() {
-      document.getElementById('apk-modal').classList.remove('hidden');
+      const m = document.getElementById('apk-modal');
+      if (m) m.classList.remove('hidden');
     }
 
     function hideApkModal() {
-      document.getElementById('apk-modal').classList.add('hidden');
+      const m = document.getElementById('apk-modal');
+      if (m) m.classList.add('hidden');
     }
 
     function closeApkModal(e) {
@@ -1537,7 +2305,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `wolt_pulse_v8_invoices_${exportRecs.length}_docs.csv`;
+      a.download = `wolt_pulse_v9_invoices_${exportRecs.length}_docs.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1552,12 +2320,13 @@
         return;
       }
       const backupPayload = {
-        version: '8.0',
+        version: '9.0',
         exportedAt: new Date().toISOString(),
         settings: {
           lang: appState.lang,
           darkMode: appState.darkMode,
           monthlyBudget: appState.monthlyBudget,
+          budgetFoodOnly: appState.budgetFoodOnly,
           excludeFriendsExpenses: appState.excludeFriendsExpenses,
           customCategoryRules: appState.customCategoryRules
         },
@@ -1568,7 +2337,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `wolt_pulse_v8_backup_${exportRecs.length}_docs.json`;
+      a.download = `wolt_pulse_v9_backup_${exportRecs.length}_docs.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1590,7 +2359,10 @@
       const box = document.getElementById('toast-box');
       const txt = document.getElementById('toast-text');
       const ic = document.getElementById('toast-icon');
+      const undoBtn = document.getElementById('toast-undo-btn');
       if (!box || !txt || !ic) return;
+      pendingToastUndoFn = null;
+      if (undoBtn) undoBtn.classList.add('hidden');
       ic.textContent = icon;
       txt.textContent = msg;
       box.classList.remove('hidden');
@@ -1598,6 +2370,39 @@
       toastTimer = setTimeout(() => {
         box.classList.add('hidden');
       }, 3400);
+    }
+
+    function showUndoToast(msg, icon = '🗑️', onUndo = null) {
+      pendingToastUndoFn = typeof onUndo === 'function' ? onUndo : null;
+      const box = document.getElementById('toast-box');
+      const txt = document.getElementById('toast-text');
+      const ic = document.getElementById('toast-icon');
+      const undoBtn = document.getElementById('toast-undo-btn');
+      if (!box || !txt || !ic) return;
+      if (undoBtn) {
+        undoBtn.textContent = appState.lang === 'he' ? '↩ ביטול' : '↩ Undo';
+        undoBtn.classList.toggle('hidden', !pendingToastUndoFn);
+      }
+      ic.textContent = icon;
+      txt.textContent = msg;
+      box.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        pendingToastUndoFn = null;
+        if (undoBtn) undoBtn.classList.add('hidden');
+        box.classList.add('hidden');
+      }, 6500);
+    }
+
+    function triggerToastUndo() {
+      const fn = pendingToastUndoFn;
+      pendingToastUndoFn = null;
+      const box = document.getElementById('toast-box');
+      const undoBtn = document.getElementById('toast-undo-btn');
+      if (undoBtn) undoBtn.classList.add('hidden');
+      if (box) box.classList.add('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      if (typeof fn === 'function') fn();
     }
 
     function renderAll() {
@@ -1617,6 +2422,19 @@
 
     function initDelegatedClickHandlers() {
       document.addEventListener('click', (e) => {
+        if (!e.target.closest('#settings-menu-anchor')) {
+          hideSettingsMenu();
+        }
+        const openMerchBtn = e.target.closest('[data-open-merchant]');
+        if (openMerchBtn) {
+          openMerchantModal(openMerchBtn.getAttribute('data-open-merchant') || '');
+          return;
+        }
+        const quickTagBtn = e.target.closest('[data-quick-tag]');
+        if (quickTagBtn) {
+          setQuickTagFilter(quickTagBtn.getAttribute('data-quick-tag') || '');
+          return;
+        }
         const catBtn = e.target.closest('[data-filter-cat]');
         if (catBtn) {
           filterInvoicesByCategory(catBtn.getAttribute('data-filter-cat') || 'ALL');
@@ -1675,7 +2493,10 @@
       document.addEventListener('webkitfullscreenchange', updateFullscreenButtonsUI);
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          hideSettingsMenu();
           hideReceiptModal();
+          hideMerchantModal();
+          hideWrappedModal();
           hideApkModal();
           hideDiagnosticModal();
         }
@@ -1688,6 +2509,7 @@
         if (typeof savedSettings.persistEnabled === 'boolean') appState.persistEnabled = savedSettings.persistEnabled;
         if (typeof savedSettings.excludeFriendsExpenses === 'boolean') appState.excludeFriendsExpenses = savedSettings.excludeFriendsExpenses;
         if (typeof savedSettings.monthlyBudget === 'number') appState.monthlyBudget = savedSettings.monthlyBudget;
+        if (typeof savedSettings.budgetFoodOnly === 'boolean') appState.budgetFoodOnly = savedSettings.budgetFoodOnly;
         if (savedSettings.customCategoryRules && typeof savedSettings.customCategoryRules === 'object') {
           appState.customCategoryRules = savedSettings.customCategoryRules;
         }

@@ -10,8 +10,8 @@
   <link rel="icon" type="image/png" href="./logo.png?v=2" />
   <link rel="apple-touch-icon" href="./logo.png?v=2" />
   <link rel="manifest" href="./manifest.json" id="pwa-manifest-link" />
-  <title>WoltPulse v8.0 — ניתוח הוצאות וחשבוניות חכם | Wolt &amp; DoorDash Edition</title>
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <title>WoltPulse v9.0 — ניתוח הוצאות וחשבוניות חכם | Wolt &amp; DoorDash Edition</title>
+  <link rel="stylesheet" href="./styles.css?v=4" />
   <script src="./vendor/chart.umd.min.js"></script>
   <script src="./vendor/pdf.min.js"></script>
   <script src="./vendor/jszip.min.js"></script>
@@ -241,7 +241,7 @@
       color: #D8B4FE !important;
     }
     @media print {
-      #top-utility-bar, header, nav, #toast-box, #receipt-modal, #apk-modal, #diagnostic-modal, button {
+      #top-utility-bar, #settings-menu, header, nav, #toast-box, #receipt-modal, #merchant-modal, #wrapped-modal, #apk-modal, #diagnostic-modal, button {
         display: none !important;
       }
       body, #app-shell {
@@ -275,49 +275,33 @@
 </head>
 <body class="bg-slate-200">
 
-  <!-- Top Utility Bar (Clean wrap on narrow screens, zero text collision) -->
-  <div class="w-full max-w-full bg-slate-900 text-white px-3 py-2 text-xs border-b border-slate-800">
-    <div class="max-w-[1180px] mx-auto flex flex-wrap items-center justify-between gap-y-2 gap-x-3">
-      <div class="flex items-center gap-2 min-w-0 max-w-full">
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-bold max-w-full">
-          <span class="shrink-0">⚡</span> <span id="top-util-badge">WoltPulse v8.0</span>
-        </span>
-        <span id="top-util-status" class="text-slate-300 text-[11px] truncate hidden md:inline">ניתוח הוצאות וחשבוניות חכם</span>
-      </div>
-      <div class="flex items-center gap-1.5 flex-wrap w-full sm:w-auto min-w-0 max-w-full">
-        <button id="btn-diag-modal" onclick="openDiagnosticModal()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/30 font-bold transition flex items-center gap-1 text-[11px] max-w-full">
-          <span>🩺</span> <span id="lbl-diag-btn">דו"ח אבחון ושגיאות</span>
-        </button>
-        <button id="btn-viewport-mode" onclick="toggleViewportMode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition flex items-center gap-1 text-[11px] max-w-full">
-          <span>📱</span> <span id="lbl-viewport-mode">תצוגת טלפון / רחב</span>
-        </button>
-        <button id="btn-fullscreen-util" onclick="toggleBrowserFullscreen()" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/30 font-bold transition flex items-center gap-1 text-[11px] max-w-full">
-          <span id="ico-fullscreen-btn">⛶</span> <span id="lbl-fullscreen-btn">מסך מלא</span>
-        </button>
-        <button id="btn-apk-modal" onclick="openApkModal()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold transition flex items-center gap-1 shadow-sm text-[11px] max-w-full">
-          <span>📲</span> <span id="lbl-apk-guide">התקנה לטלפון (APK / PWA)</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
   <!-- Main App Shell -->
   <div id="app-shell" class="app-shell-full pb-28">
 
-    <!-- Sticky Wolt & DoorDash Style App Header — Structured into 3 distinct vertical rows to prevent any overlap on vertical mobile -->
-    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 py-2.5 shadow-sm space-y-2">
+    <!-- Compact Sticky WoltPulse v9.0 Header (2 clean rows + Settings Popover — zero vertical bloat on mobile) -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3.5 py-2 shadow-sm space-y-2">
 
-      <!-- Header Row 1: Brand Title + Theme Toggle + Language Toggle -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <img src="./logo.png?v=2" alt="WoltPulse Logo" class="w-10 h-10 rounded-2xl object-cover shadow-md shadow-sky-500/25 border border-sky-400/30 shrink-0" />
-          <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-            <h1 id="app-title" class="font-black text-base sm:text-lg text-slate-900 leading-none">WoltPulse</h1>
-            <span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-[#FF3008] text-white uppercase tracking-wider leading-none shrink-0">v8.0</span>
+      <!-- Header Row 1: Brand + Dataset Summary + Quick Actions + Settings Menu -->
+      <div class="flex items-center justify-between gap-2 relative">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <img src="./logo.png?v=2" alt="WoltPulse Logo" class="w-9 h-9 rounded-2xl object-cover shadow-md shadow-sky-500/25 border border-sky-400/30 shrink-0" />
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <h1 id="app-title" class="font-black text-base sm:text-lg text-slate-900 leading-none truncate">WoltPulse</h1>
+              <span id="top-util-badge" class="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-[#FF3008] text-white uppercase tracking-wider leading-none shrink-0">v9.0</span>
+            </div>
+            <button id="btn-header-upload-shortcut" onclick="switchTab('upload')" class="flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#009DE0] text-start min-w-0 max-w-full mt-0.5">
+              <span id="header-dataset-summary" class="truncate block leading-tight">העלה קובצי חשבוניות (PDF או ZIP) כדי להתחיל</span>
+            </button>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Quick Upload CTA -->
+          <button id="btn-quick-upload" onclick="switchTab('upload')" class="px-2.5 py-1.5 rounded-xl bg-[#FF3008] hover:bg-[#e02800] text-white font-bold text-xs shadow-sm flex items-center gap-1 transition shrink-0">
+            <span>＋</span> <span id="lbl-quick-upload" class="hidden sm:inline">העלאת PDF</span>
+          </button>
+
           <!-- Fullscreen Toggle -->
           <button id="btn-fullscreen-toggle" onclick="toggleBrowserFullscreen()" title="מסך מלא" aria-label="Toggle Fullscreen" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center text-sm transition shrink-0">
             <span id="fullscreen-toggle-icon">⛶</span>
@@ -328,30 +312,52 @@
             <span id="theme-toggle-icon">🌙</span>
           </button>
 
-          <!-- Language Switcher (HE / EN) -->
-          <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 shrink-0" role="group">
-            <button id="btn-lang-he" onclick="setLanguage('he')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition bg-[#009DE0] text-white shadow-sm">
-              עברית 🇮🇱
+          <!-- Settings Menu Toggle -->
+          <div class="relative shrink-0" id="settings-menu-anchor">
+            <button id="btn-settings-toggle" onclick="toggleSettingsMenu(event)" title="הגדרות וכלים" aria-label="Settings and Tools" aria-expanded="false" aria-controls="settings-menu" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 flex items-center justify-center text-sm transition shrink-0">
+              ⚙️
             </button>
-            <button id="btn-lang-en" onclick="setLanguage('en')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900">
-              🇬🇧 EN
-            </button>
+
+            <!-- Compact Settings & Tools Popover -->
+            <div id="settings-menu" class="hidden absolute end-0 mt-2 w-64 max-w-[88vw] rounded-2xl bg-white shadow-2xl border border-slate-200 p-3 z-50 space-y-2.5 text-xs">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span id="lbl-settings-menu-title" class="font-extrabold text-slate-900">הגדרות וכלים</span>
+                <span id="top-util-status" class="text-[10px] font-bold text-[#009DE0]">WoltPulse v9.0</span>
+              </div>
+
+              <!-- Language Switcher (HE / EN) -->
+              <div class="space-y-1">
+                <div id="lbl-settings-lang" class="text-[11px] font-bold text-slate-500">שפת ממשק</div>
+                <div class="grid grid-cols-2 rounded-xl bg-slate-100 p-0.5 border border-slate-200" role="group">
+                  <button id="btn-lang-he" onclick="setLanguage('he')" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-[#009DE0] text-white shadow-sm">
+                    עברית 🇮🇱
+                  </button>
+                  <button id="btn-lang-en" onclick="setLanguage('en')" class="px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900">
+                    🇬🇧 EN
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-1.5 pt-1 border-t border-slate-100">
+                <button id="btn-apk-modal" onclick="hideSettingsMenu(); openApkModal()" class="w-full px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition flex items-center gap-2 text-start">
+                  <span>📲</span> <span id="lbl-apk-guide">התקנה לטלפון (PWA)</span>
+                </button>
+                <button id="btn-viewport-mode" onclick="hideSettingsMenu(); toggleViewportMode()" class="w-full px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold transition flex items-center gap-2 text-start">
+                  <span>📱</span> <span id="lbl-viewport-mode">תצוגת טלפון / רחב</span>
+                </button>
+                <button id="btn-fullscreen-util" onclick="hideSettingsMenu(); toggleBrowserFullscreen()" class="w-full px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0077AC] border border-sky-200 font-bold transition flex items-center gap-2 text-start">
+                  <span id="ico-fullscreen-btn">⛶</span> <span id="lbl-fullscreen-btn">מסך מלא</span>
+                </button>
+                <button id="btn-diag-modal" onclick="hideSettingsMenu(); openDiagnosticModal()" class="w-full px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition flex items-center gap-2 text-start">
+                  <span>🩺</span> <span id="lbl-diag-btn">דו"ח אבחון ושגיאות</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Header Row 2: Dedicated Status Pill + Upload CTA Button -->
-      <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-1.5">
-        <button id="btn-header-upload-shortcut" onclick="switchTab('upload')" class="flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#009DE0] text-start min-w-0 flex-1">
-          <span class="shrink-0">📍</span>
-          <span id="header-dataset-summary" class="leading-snug">העלה קובצי חשבוניות (PDF או ZIP) כדי להתחיל</span>
-        </button>
-        <button id="btn-quick-upload" onclick="switchTab('upload')" class="px-3 py-1.5 rounded-xl bg-[#FF3008] hover:bg-[#e02800] text-white font-bold text-xs shadow-sm flex items-center gap-1 transition shrink-0">
-          <span>＋</span> <span id="lbl-quick-upload">העלאת PDF</span>
-        </button>
-      </div>
-
-      <!-- Header Row 3: Scrollable Navigation Pills -->
+      <!-- Header Row 2: Scrollable Navigation Pills -->
       <nav class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 max-w-full">
         <button id="top-tab-overview" onclick="switchTab('overview')" class="nav-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition wolt-pill-active">
           🏠 <span id="lbl-nav-overview">בית וסקירה</span>
@@ -397,13 +403,15 @@
           </label>
           <button id="btn-toggle-friends-filter" onclick="toggleFriendsExpensesFilter()" class="hidden px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition flex items-center gap-1.5"></button>
         </div>
+        <!-- Active Filter Chips Summary Bar -->
+        <div id="active-filter-chips-bar" class="hidden flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-100"></div>
       </div>
 
       <!-- ==================== TAB 1: OVERVIEW (HOME) ==================== -->
       <section id="view-overview" class="space-y-5">
 
-        <!-- Hero Banner (Wolt + DoorDash Promo Banner Style) -->
-        <div class="relative rounded-3xl overflow-hidden wolt-gradient text-white shadow-lg border border-sky-400/20">
+        <!-- Hero Banner (Auto-hides once invoices are loaded so analytics start immediately at top) -->
+        <div id="overview-hero-banner" class="relative rounded-3xl overflow-hidden wolt-gradient text-white shadow-lg border border-sky-400/20">
           <div class="hero-layout-grid grid grid-cols-1 md:grid-cols-12 items-center">
             <div class="p-4 sm:p-6 md:col-span-7 space-y-2.5 z-10 min-w-0">
               <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-[11px] font-bold leading-snug max-w-full">
@@ -465,9 +473,14 @@
                 <h3 id="sec-carousel-title" class="font-extrabold text-sm sm:text-base text-slate-900">הוצאות לפי קטגוריה</h3>
                 <p id="sec-carousel-sub" class="text-xs text-slate-500">חלוקת ההוצאות שלך לפי תחומי רכישה — לחץ על קטגוריה לצפייה בחשבוניות שלה</p>
               </div>
-              <button id="btn-carousel-view-all" onclick="filterInvoicesByCategory('ALL')" class="text-xs font-bold text-[#009DE0] hover:underline shrink-0">
-                <span id="lbl-carousel-all">הצג הכל ←</span>
-              </button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button id="btn-open-wrapped-overview" onclick="openWrappedModal()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#009DE0] to-[#FF3008] hover:opacity-95 text-white font-extrabold text-[11px] shadow-sm transition flex items-center gap-1 shrink-0">
+                  <span>✨</span> <span id="lbl-wrapped-btn-overview">Wolt Wrapped</span>
+                </button>
+                <button id="btn-carousel-view-all" onclick="filterInvoicesByCategory('ALL')" class="text-xs font-bold text-[#009DE0] hover:underline shrink-0">
+                  <span id="lbl-carousel-all">הצג הכל ←</span>
+                </button>
+              </div>
             </div>
             <div id="category-carousel" class="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1"></div>
           </div>
@@ -488,6 +501,9 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
+                  <button id="btn-budget-food-only" onclick="toggleBudgetFoodOnlyMode()" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 transition shrink-0">
+                    הכל
+                  </button>
                   <input type="number" id="monthly-budget-input" min="0" step="50" placeholder="₪ יעד" onchange="onMonthlyBudgetChanged()" class="w-24 rounded-xl bg-slate-100 border border-slate-200 px-2.5 py-1 text-xs font-extrabold text-slate-900 ltr-num" />
                 </div>
               </div>
@@ -601,6 +617,19 @@
               </button>
             </div>
           </div>
+
+          <!-- 30-Second Wolt Invoice Export Guide -->
+          <details id="wolt-export-guide" class="bg-sky-50/70 rounded-2xl p-3.5 border border-sky-200/80 text-xs">
+            <summary class="font-extrabold text-slate-900 cursor-pointer flex items-center justify-between gap-2 select-none">
+              <span id="lbl-export-guide-title">❓ איך מורידים את כל החשבוניות מ-Wolt תוך 30 שניות?</span>
+              <span class="text-[#009DE0] text-[11px] shrink-0">▾</span>
+            </summary>
+            <ol id="export-guide-steps" class="mt-2.5 space-y-1.5 ps-5 list-decimal text-slate-700 leading-relaxed">
+              <li>חפש בתיבת המייל שלך (Gmail / Outlook) את המילה <strong>Wolt</strong> או <strong>חשבונית</strong>.</li>
+              <li>שמור את קובצי ה-PDF המצורפים בתיקייה אחת (או כווץ אותם לקובץ <strong>ZIP</strong> אחד — גם PDF אחד מרובה עמודים עובד מצוין).</li>
+              <li>גרור את הקבצים לכל מקום על המסך באפליקציה או לחץ על אזור ההעלאה למעלה — הכל מעובד מקומית במכשיר שלך בפרטיות מלאה!</li>
+            </ol>
+          </details>
 
           <!-- Drag & Drop Zone -->
           <div id="drop-zone" onclick="triggerFileInput()" class="border-2 border-dashed border-[#009DE0] bg-sky-50/40 hover:bg-sky-50/80 rounded-3xl p-6 sm:p-8 text-center cursor-pointer transition space-y-3">
@@ -844,6 +873,32 @@
               </div>
             </div>
           </div>
+
+          <!-- Month-over-Month Comparison & Dish Price Inflation Tracker -->
+          <div class="mobile-stack-grid grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div id="month-compare-card" class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200/80 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 id="month-compare-title" class="font-extrabold text-sm sm:text-base text-slate-900">⚖️ השוואת חודש מול חודש</h3>
+                  <p id="month-compare-sub" class="text-[11px] text-slate-500">השווה הוצאה, הזמנות, סל ממוצע ושינויים בקטגוריות</p>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <select id="compare-month-a" onchange="onCompareMonthsChanged()" aria-label="Compare Month A" class="rounded-xl bg-slate-100 border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800 ltr-num"></select>
+                  <span class="text-xs font-extrabold text-slate-400">vs</span>
+                  <select id="compare-month-b" onchange="onCompareMonthsChanged()" aria-label="Compare Month B" class="rounded-xl bg-slate-100 border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-800 ltr-num"></select>
+                </div>
+              </div>
+              <div id="month-compare-body" class="space-y-2.5 text-xs"></div>
+            </div>
+
+            <div id="price-inflation-card" class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-slate-200/80 space-y-3">
+              <div>
+                <h3 id="price-inflation-title" class="font-extrabold text-sm sm:text-base text-slate-900">📊 מדד התייקרות מנות לאורך זמן</h3>
+                <p id="price-inflation-sub" class="text-[11px] text-slate-500">שינויי מחיר ליחידה של מנות שהזמנת במספר תאריכים שונים</p>
+              </div>
+              <div id="price-inflation-body" class="space-y-2 text-xs"></div>
+            </div>
+          </div>
         </div>
 
       </section>
@@ -862,9 +917,14 @@
                 סיכום המגמות הבולטות, המקומות המועדפים והזדמנויות החיסכון מהחשבוניות שלך.
               </p>
             </div>
-            <button id="btn-recalc-insights" onclick="recalculateAndToastInsights()" class="px-3.5 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs transition shrink-0">
-              🔄 <span id="lbl-recalc-insights">רענן תובנות</span>
-            </button>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button id="btn-open-wrapped-insights" onclick="openWrappedModal()" class="px-3.5 py-2 rounded-2xl bg-[#FF3008] hover:bg-[#e02800] text-white font-extrabold text-xs shadow-sm transition shrink-0">
+                ✨ <span id="lbl-wrapped-btn-insights">כרטיס סיכום (Wolt Wrapped)</span>
+              </button>
+              <button id="btn-recalc-insights" onclick="recalculateAndToastInsights()" class="px-3.5 py-2 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs transition shrink-0">
+                🔄 <span id="lbl-recalc-insights">רענן תובנות</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -886,14 +946,20 @@
               <h2 id="inv-explorer-title" class="font-extrabold text-base sm:text-lg text-slate-900">סייר החשבוניות המלא</h2>
               <p id="inv-explorer-count" class="text-xs text-slate-500">מציג 0 מתוך 0 מסמכים</p>
             </div>
-            <button id="btn-clear-filters" onclick="resetInvoiceFilters()" class="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-              <span id="lbl-clear-filters">נקה סינונים</span>
-            </button>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button id="btn-toggle-bulk-mode" onclick="toggleBulkSelectMode()" class="px-3 py-1 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0077AC] border border-sky-200 text-xs font-extrabold transition">
+                ☑️ <span id="lbl-bulk-mode">בחירה מרובה</span>
+              </button>
+              <button id="btn-clear-filters" onclick="resetInvoiceFilters()" class="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                <span id="lbl-clear-filters">נקה סינונים</span>
+              </button>
+            </div>
           </div>
 
           <div class="mobile-stack-grid grid grid-cols-1 sm:grid-cols-12 gap-2.5">
             <div class="sm:col-span-5 relative">
-              <input type="text" id="inv-search-input" oninput="onInvoiceFilterChanged()" class="w-full rounded-2xl bg-slate-100 border border-slate-200 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#009DE0]" placeholder="🔍 חפש בית עסק, פריט, עיר, קטגוריה, מספר מסמך או אמצעי תשלום..." />
+              <input type="text" id="inv-search-input" oninput="onInvoiceSearchInput()" class="w-full rounded-2xl bg-slate-100 border border-slate-200 ps-3.5 pe-8 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#009DE0]" placeholder="🔍 חפש בית עסק, פריט, עיר, קטגוריה, מספר מסמך או אמצעי תשלום..." />
+              <button id="btn-clear-inv-search" type="button" onclick="clearInvoiceSearch()" aria-label="Clear search" class="hidden absolute end-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 text-xs font-black flex items-center justify-center">✕</button>
             </div>
             <div class="sm:col-span-3">
               <select id="inv-group-filter" onchange="onInvoiceFilterChanged()" class="w-full rounded-2xl bg-slate-100 border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 font-semibold focus:outline-none focus:border-[#009DE0]">
@@ -918,6 +984,22 @@
                 <option value="total_asc">סכום: מהנמוך לגבוה</option>
                 <option value="idx_asc">סדר עמודים בקובץ</option>
               </select>
+            </div>
+          </div>
+
+          <!-- Quick Tag Filter Chips -->
+          <div id="inv-quick-tag-chips" class="hidden flex flex-wrap items-center gap-1.5 pt-1"></div>
+
+          <!-- Bulk Actions Bar -->
+          <div id="inv-bulk-bar" class="hidden p-2.5 rounded-2xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span id="bulk-selected-count" class="font-extrabold text-[#0077AC]">0 נבחרו</span>
+              <button id="btn-bulk-select-all" type="button" onclick="toggleSelectAllVisibleInvoices()" class="px-2.5 py-1 rounded-xl bg-white border border-sky-200 text-slate-700 hover:bg-sky-100 font-bold text-[11px]">בחר מוצגות</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btn-bulk-tag" type="button" onclick="applyBulkTagPrompt()" class="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px]">🏷️ תגית</button>
+              <button id="btn-bulk-exclude" type="button" onclick="applyBulkExcludeToggle()" class="px-2.5 py-1 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px]">🚫 החרגה</button>
+              <button id="btn-bulk-delete" type="button" onclick="applyBulkDelete()" class="px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px]">🗑️ מחק</button>
             </div>
           </div>
         </div>
@@ -1047,6 +1129,56 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL 4: MERCHANT DRILLDOWN ==================== -->
+  <div id="merchant-modal" role="dialog" aria-modal="true" aria-labelledby="merchant-modal-title" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-3" onclick="closeMerchantModal(event)">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="merchant-modal-icon" class="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shrink-0 bg-sky-100 text-[#009DE0]">🍽️</span>
+          <div class="min-w-0">
+            <h3 id="merchant-modal-title" class="text-base sm:text-lg font-black text-slate-900 truncate">בית עסק</h3>
+            <p id="merchant-modal-sub" class="text-xs text-slate-500 truncate"></p>
+          </div>
+        </div>
+        <button id="btn-close-merchant-modal" onclick="hideMerchantModal()" aria-label="Close" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">✕</button>
+      </div>
+      <div id="merchant-modal-body" class="space-y-3 text-xs"></div>
+      <div class="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-merchant-view-invoices" onclick="viewCurrentMerchantInvoices()" class="px-4 py-2 rounded-2xl bg-[#009DE0] hover:bg-[#0077AC] text-white font-extrabold text-xs transition">
+          🧾 צפה בכל החשבוניות
+        </button>
+        <button id="btn-merchant-modal-done" onclick="hideMerchantModal()" class="px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">סגור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: WOLT WRAPPED SHAREABLE CARD ==================== -->
+  <div id="wrapped-modal" role="dialog" aria-modal="true" aria-labelledby="wrapped-modal-title" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-3" onclick="closeWrappedModal(event)">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
+        <div>
+          <h3 id="wrapped-modal-title" class="text-base sm:text-lg font-black text-slate-900">✨ Wolt Wrapped — כרטיס סיכום</h3>
+          <p id="wrapped-modal-sub" class="text-xs text-slate-500">נוצר מקומית בפרטיות מלאה במכשיר שלך — מוכן להורדה או שיתוף</p>
+        </div>
+        <button id="btn-close-wrapped-modal" onclick="hideWrappedModal()" aria-label="Close" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold shrink-0">✕</button>
+      </div>
+      <div class="rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 shadow-md flex items-center justify-center">
+        <canvas id="wrapped-canvas" width="1080" height="1350" class="w-full h-auto max-h-[55vh] object-contain block"></canvas>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-2">
+          <button id="btn-wrapped-download" onclick="downloadWrappedPng()" class="px-4 py-2 rounded-2xl bg-[#009DE0] hover:bg-[#0077AC] text-white font-extrabold text-xs transition shadow-sm">
+            ⬇️ <span id="lbl-wrapped-download">הורד תמונה (PNG)</span>
+          </button>
+          <button id="btn-wrapped-share" onclick="shareWrappedPng()" class="px-4 py-2 rounded-2xl bg-[#FF3008] hover:bg-[#e02800] text-white font-extrabold text-xs transition shadow-sm">
+            📤 <span id="lbl-wrapped-share">שתף</span>
+          </button>
+        </div>
+        <button id="btn-wrapped-done" onclick="hideWrappedModal()" class="px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">סגור</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Global Drag & Drop Overlay (Works from ANY tab) -->
   <div id="global-drop-overlay" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm hidden flex items-center justify-center p-6 pointer-events-none">
     <div class="border-4 border-dashed border-[#009DE0] bg-slate-900/90 text-white rounded-3xl p-8 max-w-md w-full text-center space-y-3 shadow-2xl">
@@ -1056,17 +1188,18 @@
     </div>
   </div>
 
-  <!-- Toast Notification -->
-  <div id="toast-box" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-xl border border-slate-700 hidden flex items-center gap-2 max-w-[92vw]">
+  <!-- Toast Notification (with optional Undo button) -->
+  <div id="toast-box" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-xl border border-slate-700 hidden flex items-center gap-2.5 max-w-[92vw]">
     <span id="toast-icon">✅</span>
     <span id="toast-text">הפעולה בוצעה בהצלחה</span>
+    <button id="toast-undo-btn" type="button" onclick="triggerToastUndo()" class="hidden px-2.5 py-1 rounded-xl bg-[#009DE0] hover:bg-[#0077AC] text-white font-extrabold text-[11px] shrink-0 transition">↩ ביטול</button>
   </div>
 
-  <script defer src="./js/constants.js?v=8"></script>
-  <script defer src="./js/storage.js?v=8"></script>
-  <script defer src="./js/analytics.js?v=8"></script>
-  <script defer src="./js/parser.js?v=8.1"></script>
-  <script defer src="./js/charts.js?v=8"></script>
-  <script defer src="./js/ui.js?v=8.1"></script>
+  <script defer src="./js/constants.js?v=9"></script>
+  <script defer src="./js/storage.js?v=9"></script>
+  <script defer src="./js/analytics.js?v=9"></script>
+  <script defer src="./js/parser.js?v=9"></script>
+  <script defer src="./js/charts.js?v=9"></script>
+  <script defer src="./js/ui.js?v=9"></script>
 </body>
 </html>

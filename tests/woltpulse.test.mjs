@@ -463,6 +463,51 @@ assert.ok(!html.includes('cdn.jsdelivr.net') && !html.includes('cdnjs.cloudflare
 assert.ok(html.includes('id="global-drop-overlay"'), 'Global drag-and-drop overlay must exist in index.html');
 assert.equal(typeof sandbox.initGlobalDragAndDrop, 'function', 'initGlobalDragAndDrop must be defined');
 assert.equal(typeof sandbox.saveReceiptMetadata, 'function', 'saveReceiptMetadata must be defined');
-assert.ok(html.includes('WoltPulse v8.0'), 'Version badge must be synced to v8.0');
+assert.ok(html.includes('WoltPulse v9.0'), 'Version badge must be synced to v9.0');
 
-console.log('✅ All 18 WoltPulse v8.0 unit & regression test suites passed!');
+// 19. v9.0 Analytics: Dish Unit Price Extraction, Price Inflation Tracker, Food-Only Budget & Merchant Drilldown Stats
+assert.equal(marketRec.item_prices['חלב תנובה מהדרין 3% 1 ליטר - מחיר מפוקח'], 7.27, 'Must extract unit price (7.27) for 3x supermarket item');
+
+sandbox.__v9Recs = [
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '91001', order_id: 'a1'.repeat(12), place: 'טעמים | שניצל 20 חיפה', items: ['עסקית שניצל בבגט XL'], item_prices: { 'עסקית שניצל בבגט XL': 62 }, total: 62, date: '05.01.2026', time: '12:30' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '91002', order_id: 'a2'.repeat(12), place: 'טעמים | שניצל 20 חיפה', items: ['עסקית שניצל בבגט XL'], item_prices: { 'עסקית שניצל בבגט XL': 68.2 }, total: 68.2, date: '15.02.2026', time: '13:00' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '91003', order_id: 'a3'.repeat(12), place: 'וולט מרקט | נתניה', items: ['חלב תנובה'], item_prices: { 'חלב תנובה': 7.5 }, total: 210, date: '18.02.2026', time: '18:00' }
+];
+vm.runInContext(`appState.excludeFriendsExpenses = true; appState.dateFrom = ''; appState.dateTo = ''; appState.records = reconcileAndEnrichDataset(__v9Recs);`, sandbox);
+const v9Stats = sandbox.computeFullAnalytics();
+assert.equal(v9Stats.latestMonthKey, '2026-02');
+assert.equal(Number(v9Stats.latestMonthSpend.toFixed(2)), 278.2, 'Latest month total spend must include both food and supermarket');
+assert.equal(Number(v9Stats.latestMonthFoodSpend.toFixed(2)), 68.2, 'Latest month food-only spend must exclude supermarket');
+assert.ok(Array.isArray(v9Stats.priceInflationList) && v9Stats.priceInflationList.length === 1, 'Must detect 1 dish with multi-date price history');
+assert.equal(v9Stats.priceInflationList[0].firstPrice, 62);
+assert.equal(v9Stats.priceInflationList[0].lastPrice, 68.2);
+assert.equal(v9Stats.priceInflationList[0].pct, 10, 'Price inflation from 62 -> 68.2 must be +10%');
+const mDrill = v9Stats.byMerchant['טעמים | שניצל 20 חיפה'];
+assert.ok(mDrill && mDrill.dates.length === 2 && mDrill.items['עסקית שניצל בבגט XL'] === 2, 'Merchant drilldown stats must collect dates and item counts');
+
+// 20. v9.0 UX Features: Undo Delete, Bulk Actions, Compact Header & All v9.0 UI Shells
+assert.equal(vm.runInContext('appState.records.length', sandbox), 3);
+sandbox.deleteSingleRecord(1);
+assert.equal(vm.runInContext('appState.records.length', sandbox), 2, 'deleteSingleRecord must remove record immediately without confirm dialog');
+sandbox.triggerToastUndo();
+assert.equal(vm.runInContext('appState.records.length', sandbox), 3, 'triggerToastUndo must restore deleted record cleanly');
+
+vm.runInContext(`appState.selectedDocIdxs = [1, 2];`, sandbox);
+sandbox.applyBulkTag('עבודה');
+assert.ok(vm.runInContext('appState.records[0].tags.includes("עבודה") && appState.records[1].tags.includes("עבודה")', sandbox), 'applyBulkTag must tag selected records');
+sandbox.applyBulkExcludeToggle();
+assert.ok(vm.runInContext('appState.records[0].manual_exclude && appState.records[1].manual_exclude', sandbox), 'applyBulkExcludeToggle must exclude selected records');
+sandbox.applyBulkDelete();
+assert.equal(vm.runInContext('appState.records.length', sandbox), 1, 'applyBulkDelete must remove selected records');
+sandbox.triggerToastUndo();
+assert.equal(vm.runInContext('appState.records.length', sandbox), 3, 'Undo after applyBulkDelete must restore all deleted records');
+
+for (const reqId of ['settings-menu', 'overview-hero-banner', 'active-filter-chips-bar', 'inv-quick-tag-chips', 'inv-bulk-bar', 'merchant-modal', 'wrapped-modal', 'month-compare-card', 'price-inflation-card', 'wolt-export-guide', 'toast-undo-btn', 'btn-budget-food-only']) {
+  assert.ok(html.includes(`id="${reqId}"`), `v9.0 element #${reqId} must exist in index.html`);
+}
+const manifestStr = fs.readFileSync(path.resolve('manifest.json'), 'utf8');
+const swStr = fs.readFileSync(path.resolve('sw.js'), 'utf8');
+assert.ok(manifestStr.includes('v9.0'), 'manifest.json must be synced to v9.0');
+assert.ok(swStr.includes('woltpulse-v9-cache-v1'), 'sw.js cache version must be bumped for v9.0');
+
+console.log('✅ All 20 WoltPulse v9.0 unit & regression test suites passed!');

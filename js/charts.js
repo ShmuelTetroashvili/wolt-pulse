@@ -1,4 +1,4 @@
-// WoltPulse v8.0 — Interactive Charts, Cross-Filtering & Wolt+ ROI Renderer
+// WoltPulse v9.0 — Interactive Charts, Month Compare, Price Inflation & Wolt+ ROI Renderer
 
     // ==================== CHARTS & SPECIFIC PAYMENTS RENDERER ====================
     function setTimeChartMode(mode) {
@@ -24,7 +24,10 @@
         emptyBox.classList.toggle('hidden', hasData);
         contentWrap.classList.toggle('hidden', !hasData);
       }
-      if (!hasData || !window.Chart) return;
+      if (!hasData) return;
+      renderMonthCompareCard(stats);
+      renderPriceInflationCard(stats);
+      if (!window.Chart) return;
 
       const isDark = Boolean(appState.darkMode);
       const gridColor = isDark ? '#334155' : '#E2E8F0';
@@ -442,5 +445,151 @@
           }
         });
       }
+    }
+
+    function onCompareMonthsChanged() {
+      const selA = document.getElementById('compare-month-a');
+      const selB = document.getElementById('compare-month-b');
+      if (selA) appState.compareMonthA = selA.value;
+      if (selB) appState.compareMonthB = selB.value;
+      renderMonthCompareCard(computeFullAnalytics());
+    }
+
+    function renderMonthCompareCard(stats) {
+      const isHe = appState.lang === 'he';
+      const titleEl = document.getElementById('month-compare-title');
+      const subEl = document.getElementById('month-compare-sub');
+      const selA = document.getElementById('compare-month-a');
+      const selB = document.getElementById('compare-month-b');
+      const bodyEl = document.getElementById('month-compare-body');
+      if (titleEl) titleEl.textContent = isHe ? '⚖️ השוואת חודש מול חודש' : '⚖️ Month-over-Month Comparison';
+      if (subEl) subEl.textContent = isHe ? 'השווה הוצאה, הזמנות, סל ממוצע ושינויים בקטגוריות' : 'Compare spend, orders, basket & category shifts';
+      if (!bodyEl || !selA || !selB) return;
+
+      const monthKeys = Object.keys(stats.byMonth || {}).sort();
+      if (monthKeys.length < 2) {
+        selA.innerHTML = '';
+        selB.innerHTML = '';
+        bodyEl.innerHTML = `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-slate-500">${isHe ? 'נדרשים לפחות 2 חודשים שונים בטווח הפעיל כדי לבצע השוואה חודשית.' : 'At least 2 distinct months in the active range are needed for comparison.'}</div>`;
+        return;
+      }
+
+      const fmtYm = ym => {
+        const [y, m] = ym.split('-');
+        return `${m}/${y}`;
+      };
+      if (!monthKeys.includes(appState.compareMonthA)) appState.compareMonthA = monthKeys[monthKeys.length - 2];
+      if (!monthKeys.includes(appState.compareMonthB)) appState.compareMonthB = monthKeys[monthKeys.length - 1];
+
+      const optsHtml = monthKeys.map(ym => `<option value="${escapeHtml(ym)}">${escapeHtml(fmtYm(ym))}</option>`).join('');
+      selA.innerHTML = optsHtml;
+      selB.innerHTML = optsHtml;
+      selA.value = appState.compareMonthA;
+      selB.value = appState.compareMonthB;
+
+      const mA = stats.byMonth[appState.compareMonthA] || { netSpend: 0, ordersCount: 0, serviceFeeSum: 0, delivPaidSum: 0, byCategory: {} };
+      const mB = stats.byMonth[appState.compareMonthB] || { netSpend: 0, ordersCount: 0, serviceFeeSum: 0, delivPaidSum: 0, byCategory: {} };
+
+      const avgA = mA.ordersCount > 0 ? (mA.netSpend / mA.ordersCount) : 0;
+      const avgB = mB.ordersCount > 0 ? (mB.netSpend / mB.ordersCount) : 0;
+      const feesA = (mA.serviceFeeSum || 0) + (mA.delivPaidSum || 0);
+      const feesB = (mB.serviceFeeSum || 0) + (mB.delivPaidSum || 0);
+
+      const makeDeltaBadge = (a, b, isMoney = true) => {
+        const diff = b - a;
+        const pct = a > 0 ? Math.round((diff / a) * 100) : (b > 0 ? 100 : 0);
+        const cls = diff > 0.01 ? 'bg-rose-100 text-rose-700' : (diff < -0.01 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600');
+        const arrow = diff > 0.01 ? '▲' : (diff < -0.01 ? '▼' : '•');
+        const diffStr = isMoney ? fmtILS(diff, true) : `${diff > 0 ? '+' : ''}${diff}`;
+        return `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ltr-num ${cls}">${arrow} ${diffStr} (${pct > 0 ? '+' : ''}${pct}%)</span>`;
+      };
+
+      const rows = [
+        { lbl: isHe ? 'צריכה נטו' : 'Net Spend', a: fmtILS(mA.netSpend), b: fmtILS(mB.netSpend), delta: makeDeltaBadge(mA.netSpend, mB.netSpend, true) },
+        { lbl: isHe ? 'מספר הזמנות' : 'Orders', a: `${mA.ordersCount}`, b: `${mB.ordersCount}`, delta: makeDeltaBadge(mA.ordersCount, mB.ordersCount, false) },
+        { lbl: isHe ? 'סל ממוצע' : 'Avg Basket', a: fmtILS(avgA), b: fmtILS(avgB), delta: makeDeltaBadge(avgA, avgB, true) },
+        { lbl: isHe ? 'עמלות ומשלוח' : 'Fees & Delivery', a: fmtILS(feesA), b: fmtILS(feesB), delta: makeDeltaBadge(feesA, feesB, true) }
+      ];
+
+      // Top category changes between Month A and Month B
+      const allCatKeys = new Set([...Object.keys(mA.byCategory || {}), ...Object.keys(mB.byCategory || {})]);
+      const catDeltas = Array.from(allCatKeys).map(cat => {
+        const valA = Number((mA.byCategory && mA.byCategory[cat]) || 0);
+        const valB = Number((mB.byCategory && mB.byCategory[cat]) || 0);
+        return { cat, valA, valB, diff: Number((valB - valA).toFixed(2)) };
+      }).filter(x => Math.abs(x.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 3);
+
+      const catChangesHtml = catDeltas.length > 0 ? `
+        <div class="pt-2 border-t border-slate-200/80 space-y-1.5">
+          <div class="font-extrabold text-[11px] text-slate-600">${isHe ? 'שינויים בולטים לפי קטגוריה:' : 'Biggest Category Shifts:'}</div>
+          ${catDeltas.map(cd => `
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-bold text-slate-800 truncate">${escapeHtml(getCategoryMeta(cd.cat).icon)} ${escapeHtml(translateCategory(cd.cat))}</span>
+              <span class="font-extrabold shrink-0 ${cd.diff > 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmtILS(cd.diff, true)}</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : '';
+
+      bodyEl.innerHTML = `
+        <div class="space-y-1.5">
+          ${rows.map(r => `
+            <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+              <span class="font-extrabold text-slate-800">${r.lbl}</span>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-slate-500 ltr-num">${r.a} → <strong class="text-slate-900">${r.b}</strong></span>
+                ${r.delta}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        ${catChangesHtml}
+      `;
+    }
+
+    function renderPriceInflationCard(stats) {
+      const isHe = appState.lang === 'he';
+      const titleEl = document.getElementById('price-inflation-title');
+      const subEl = document.getElementById('price-inflation-sub');
+      const bodyEl = document.getElementById('price-inflation-body');
+      if (titleEl) titleEl.textContent = isHe ? '📊 מדד התייקרות מנות לאורך זמן' : '📊 Dish Price Inflation Tracker';
+      if (subEl) subEl.textContent = isHe ? 'שינויי מחיר ליחידה של מנות שהזמנת במספר תאריכים שונים' : 'Unit price changes on dishes ordered across multiple dates';
+      if (!bodyEl) return;
+
+      const list = Array.isArray(stats.priceInflationList) ? stats.priceInflationList.slice(0, 8) : [];
+      if (list.length === 0) {
+        bodyEl.innerHTML = `<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-slate-500 leading-relaxed">${isHe ? 'טרם זוהו מנות שהוזמנו במספר תאריכים שונים עם מחיר ליחידה להשוואה. העלה חשבוניות מתקופות שונות כדי לעקוב אחר עליות מחירים.' : 'No dishes with unit prices across multiple dates detected yet. Upload invoices spanning multiple dates to track price changes.'}</div>`;
+        return;
+      }
+
+      bodyEl.innerHTML = list.map(item => {
+        const up = item.diff > 0.01;
+        const down = item.diff < -0.01;
+        const badgeCls = up
+          ? 'bg-rose-100 text-rose-700 border-rose-200'
+          : (down ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200');
+        const arrow = up ? '📈 +' : (down ? '📉 ' : '➖ ');
+        const dishName = item.dish || item.name || '';
+        const samples = item.samples || item.count || 2;
+        const fmtShortDate = (d) => {
+          const s = String(d || '');
+          if (/^\d{2}\.\d{2}\.\d{4}$/.test(s)) return `${s.slice(3, 5)}/${s.slice(8, 10)}`;
+          if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s.slice(5, 7)}/${s.slice(2, 4)}`;
+          return s;
+        };
+        const dateSpan = `${fmtShortDate(item.firstDate)} → ${fmtShortDate(item.lastDate)}`;
+        return `
+          <button type="button" data-filter-search="${escapeHtml(dishName)}" class="w-full p-2.5 rounded-2xl bg-slate-50 hover:bg-sky-50 border border-slate-200/80 hover:border-[#009DE0] flex items-center justify-between gap-2 transition text-start">
+            <div class="min-w-0 flex-1">
+              <div class="font-extrabold text-slate-900 truncate">${escapeHtml(dishName)}</div>
+              <div class="text-[10px] text-slate-500 truncate">${escapeHtml(translateMerchant(item.merchant || ''))} • <span class="ltr-num">${escapeHtml(dateSpan)}</span> (${samples}×)</div>
+            </div>
+            <div class="text-end shrink-0 space-y-0.5">
+              <div class="text-[11px] font-bold text-slate-700 ltr-num">${fmtILS(item.firstPrice)} → <strong class="text-slate-900">${fmtILS(item.lastPrice)}</strong></div>
+              <span class="inline-block px-2 py-0.5 rounded-full border text-[10px] font-extrabold ltr-num ${badgeCls}">${arrow}${item.pct}%</span>
+            </div>
+          </button>
+        `;
+      }).join('');
     }
 

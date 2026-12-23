@@ -1,8 +1,8 @@
-const CACHE_NAME = 'woltpulse-v8-cache-v2';
+const CACHE_NAME = 'woltpulse-v9-cache-v1';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=3',
+  './styles.css?v=4',
   './logo.png?v=2',
   './hero.jpg',
   './manifest.json',
@@ -10,12 +10,12 @@ const CORE_ASSETS = [
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
   './vendor/jszip.min.js',
-  './js/constants.js?v=8',
-  './js/storage.js?v=8',
-  './js/analytics.js?v=8',
-  './js/parser.js?v=8.1',
-  './js/charts.js?v=8',
-  './js/ui.js?v=8.1'
+  './js/constants.js?v=9',
+  './js/storage.js?v=9',
+  './js/analytics.js?v=9',
+  './js/parser.js?v=9',
+  './js/charts.js?v=9',
+  './js/ui.js?v=9'
 ];
 
 self.addEventListener('install', (event) => {

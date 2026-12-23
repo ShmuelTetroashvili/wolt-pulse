@@ -286,6 +286,14 @@
       return 1;
     }
 
+    function extractUnitPriceFromItemLine(rawLine, qty = 1) {
+      const amts = extractMoneyAmountsFromLine(rawLine).filter(v => v > 0);
+      if (amts.length === 0) return 0;
+      // Wolt table row has [unitPrice, lineTotal] -> unitPrice is amts[amts.length - 2] when 2 prices exist
+      if (amts.length >= 2) return amts[amts.length - 2];
+      return qty > 1 ? Number((amts[0] / qty).toFixed(2)) : amts[0];
+    }
+
     function extractOrderItemsWithQtyFromLines(rawLines) {
       const cleanLines = (rawLines || []).map(normalizeInvoiceLineForParsing).filter(Boolean);
       let startIdx = -1;
@@ -295,10 +303,11 @@
           break;
         }
       }
-      if (startIdx === -1) return { items: [], itemQtys: {} };
+      if (startIdx === -1) return { items: [], itemQtys: {}, itemPrices: {} };
 
       const items = [];
       const itemQtys = {};
+      const itemPrices = {};
       let lastParentNorm = '';
       let lastParentName = '';
       const stopSectionRe = /(?:סה"כ|סך\s*הכ?ול|סך\s*נטו|פרטי\s*המנפיק|פרטי\s*המוכר|עבור\s*רכישה|סך\s*החי?סכון|\b(?:subtotal|grand\s+total|total\s+charged|total\s*\(incl|total\s*:)\b)/i;
@@ -314,6 +323,7 @@
         const amts = extractMoneyAmountsFromLine(l);
         const hasZeroPrice = amts.length > 0 && amts.every(v => v === 0);
         const qty = extractQuantityFromItemLine(l);
+        const unitPrice = extractUnitPriceFromItemLine(l, qty);
 
         const cleanName = cleanItemLineText(l);
         if (isOrderModifierOrNoiseItem(cleanName, l, hasZeroPrice)) {
@@ -327,11 +337,15 @@
           lastParentName = cleanName;
           items.push(cleanName);
           itemQtys[cleanName] = (itemQtys[cleanName] || 0) + qty;
+          if (unitPrice > 0 && !itemPrices[cleanName]) itemPrices[cleanName] = unitPrice;
         } else {
-          // Indented grey child repeat immediately below the bold parent row -> carry its qty to parent & skip duplicate!
+          // Indented grey child repeat immediately below the bold parent row -> carry its qty & exact unit price to parent & skip duplicate!
           if (lastParentNorm && normKey === lastParentNorm) {
             if (qty > 1 && lastParentName) {
               itemQtys[lastParentName] = (itemQtys[lastParentName] || 1) + (qty - 1);
+            }
+            if (unitPrice > 0 && lastParentName) {
+              itemPrices[lastParentName] = unitPrice;
             }
             lastParentNorm = '';
             lastParentName = '';
@@ -341,10 +355,11 @@
           lastParentName = '';
           items.push(cleanName);
           itemQtys[cleanName] = (itemQtys[cleanName] || 0) + qty;
+          if (unitPrice > 0) itemPrices[cleanName] = unitPrice;
         }
       }
 
-      return { items, itemQtys };
+      return { items, itemQtys, itemPrices };
     }
 
     function extractOrderItemsFromLines(rawLines) {
@@ -548,7 +563,7 @@
         place = 'Wolt+';
       }
 
-      const { items: extractedItems, itemQtys: extractedItemQtys } = extractOrderItemsWithQtyFromLines(lines);
+      const { items: extractedItems, itemQtys: extractedItemQtys, itemPrices: extractedItemPrices } = extractOrderItemsWithQtyFromLines(lines);
 
       const { date_str, time_str, billing_period } = parseFlexibleDateFromText(text);
 
@@ -645,6 +660,7 @@
         norm_place: normalizePlaceName(place || 'Wolt Order'),
         items: extractedItems.slice(0, 30),
         item_qtys: extractedItemQtys,
+        item_prices: extractedItemPrices,
         legal_vendor,
         vendor_addr,
         order_type: order_type || (/\bDashPass\b/i.test(text) ? 'DoorDash DashPass' : (/\bWolt\+/i.test(text) ? 'משלוח Wolt+' : 'משלוח')),
@@ -817,6 +833,9 @@
           }
           if (typeof parsed.settings.excludeFriendsExpenses === 'boolean') {
             appState.excludeFriendsExpenses = parsed.settings.excludeFriendsExpenses;
+          }
+          if (typeof parsed.settings.budgetFoodOnly === 'boolean') {
+            appState.budgetFoodOnly = parsed.settings.budgetFoodOnly;
           }
         }
         for (const key of ['records', 'invoices', 'orders', 'transactions', 'data', 'items', 'receipts']) {

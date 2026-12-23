@@ -1,4 +1,4 @@
-// WoltPulse v8.0 — Constants, Dictionaries, Normalization & Categorization
+// WoltPulse v9.0 — Constants, Dictionaries, Normalization & Categorization
 
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
@@ -51,12 +51,18 @@
       darkMode: false,
       persistEnabled: true,
       excludeFriendsExpenses: true,
+      budgetFoodOnly: false,
       primaryOwnerName: '',
       monthlyBudget: 0,
       customCategoryRules: {},
       dateRangePreset: 'all',
       dateFrom: '',
       dateTo: '',
+      activeTagFilter: '',
+      bulkSelectMode: false,
+      selectedDocIdxs: [],
+      compareMonthA: '',
+      compareMonthB: '',
       uploadAborted: false,
       activeTab: 'overview',
       phoneFrameMode: false,
@@ -449,6 +455,32 @@
       { id: 'vouchers_buyme', icon: '🎟️', color: '#14B8A6', he: 'שוברי מתנה (BuyMe)', en: 'Gift Vouchers (BuyMe)', keywords: ['buyme', 'ביימי'] },
       { id: 'donations_charity', icon: '💙', color: '#64748B', he: 'תרומות לקהילה', en: 'Charitable Donations', keywords: ['לתת', 'תרומה', 'עמותת'] }
     ];
+
+    const NON_FOOD_CATEGORY_HE_SET = new Set([
+      'סופרמרקט ומכולת',
+      'סלולר, אוזניות ואלקטרוניקה',
+      'גיימינג וקונסולות משחק',
+      'מחשבים וציוד משרדי',
+      'ספרים ומוצרי קריאה',
+      'צעצועים ומשחקי ילדים',
+      'קוסמטיקה, בישום וטיפוח',
+      'פארם ובית מרקחת',
+      'אופנה, ביגוד והנעלה',
+      'עיצוב הבית וכלי מטבח',
+      'כלי עבודה ותחזוקת הבית',
+      'פרחים ומשתלות',
+      'ספורט וציוד כושר',
+      'מזון וציוד לבעלי חיים',
+      'מוצרי תינוקות וילדים',
+      'שוברי מתנה (BuyMe)',
+      'תרומות לקהילה',
+      'מינוי Wolt+',
+      'טעינת Wolt Gift Card'
+    ]);
+
+    function isFoodOrDiningCategory(catHe) {
+      return Boolean(catHe) && !NON_FOOD_CATEGORY_HE_SET.has(catHe);
+    }
 
     const DYNAMIC_PALETTE = ['#009DE0', '#FF3008', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#14B8A6', '#6366F1', '#EF4444', '#0284C7'];
     const DYNAMIC_ICONS = ['🏷️', '🛍️', '🏪', '🍽️', '📦', '✨', '🌟', '🧾'];

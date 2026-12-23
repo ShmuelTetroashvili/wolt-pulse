@@ -1,4 +1,4 @@
-// WoltPulse v8.0 — Reconciliation, Friend Auto-Filter & Analytics Aggregation Engine
+// WoltPulse v9.0 — Reconciliation, Friend Auto-Filter & Analytics Aggregation Engine
 
     // ==================== REQUIREMENT 6: ACCURATE WOLT+ FREE DELIVERY SAVINGS CALCULATION ====================
     function computeWoltPlusFreeDeliverySavingForRecord(r) {
@@ -301,6 +301,95 @@
           ? (isHe ? `מציג ${filtered.length} מתוך ${activeBaseCount} מסמכים בתקופה` : `Showing ${filtered.length} of ${activeBaseCount} docs in range`)
           : (isHe ? `כל התקופה (${filtered.length} מסמכים)` : `Full History (${filtered.length} docs)`);
       }
+      renderActiveFilterChips();
+    }
+
+    function renderActiveFilterChips() {
+      const bar = document.getElementById('active-filter-chips-bar');
+      if (!bar) return;
+      const isHe = appState.lang === 'he';
+      const chips = [];
+
+      if (appState.dateFrom || appState.dateTo) {
+        const lbl = isHe
+          ? `📅 ${appState.dateFrom || '...'} ← ${appState.dateTo || '...'}`
+          : `📅 ${appState.dateFrom || '...'} → ${appState.dateTo || '...'}`;
+        chips.push(`<button type="button" onclick="setDateRangePreset('all')" class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0077AC] border border-sky-200 text-[11px] font-bold hover:bg-sky-200 transition">${escapeHtml(lbl)} ✕</button>`);
+      }
+
+      const grpVal = document.getElementById('inv-group-filter')?.value || 'ALL';
+      if (grpVal !== 'ALL') {
+        const grpLabel = document.getElementById('inv-group-filter')?.selectedOptions?.[0]?.textContent || grpVal;
+        chips.push(`<button type="button" onclick="clearSingleInvoiceFilter('group')" class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold hover:bg-indigo-200 transition">📂 ${escapeHtml(grpLabel)} ✕</button>`);
+      }
+
+      const catVal = document.getElementById('inv-cat-filter')?.value || 'ALL';
+      if (catVal !== 'ALL') {
+        chips.push(`<button type="button" onclick="clearSingleInvoiceFilter('cat')" class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold hover:bg-amber-200 transition">🏷️ ${escapeHtml(translateCategory(catVal))} ✕</button>`);
+      }
+
+      if (appState.activeTagFilter) {
+        chips.push(`<button type="button" onclick="setQuickTagFilter('')" class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-200 transition">🔖 ${escapeHtml(appState.activeTagFilter)} ✕</button>`);
+      }
+
+      const qVal = (document.getElementById('inv-search-input')?.value || '').trim();
+      if (qVal) {
+        chips.push(`<button type="button" onclick="clearInvoiceSearch()" class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 border border-slate-300 text-[11px] font-bold hover:bg-slate-300 transition">🔍 "${escapeHtml(qVal)}" ✕</button>`);
+      }
+
+      if (chips.length === 0) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <span class="text-[11px] font-extrabold text-slate-500">${isHe ? 'סינונים פעילים:' : 'Active Filters:'}</span>
+        ${chips.join('')}
+        <button type="button" onclick="resetAllActiveFilters()" class="px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-extrabold transition">${isHe ? 'איפוס הכל' : 'Reset All'}</button>
+      `;
+    }
+
+    function clearSingleInvoiceFilter(kind) {
+      if (kind === 'group') {
+        const el = document.getElementById('inv-group-filter');
+        if (el) el.value = 'ALL';
+      } else if (kind === 'cat') {
+        const el = document.getElementById('inv-cat-filter');
+        if (el) el.value = 'ALL';
+      }
+      if (typeof renderInvoicesList === 'function') renderInvoicesList();
+      renderActiveFilterChips();
+    }
+
+    function resetAllActiveFilters() {
+      appState.dateFrom = '';
+      appState.dateTo = '';
+      appState.dateRangePreset = 'all';
+      appState.activeTagFilter = '';
+      const grpSel = document.getElementById('inv-group-filter');
+      const catSel = document.getElementById('inv-cat-filter');
+      const searchIn = document.getElementById('inv-search-input');
+      const sortSel = document.getElementById('inv-sort-select');
+      if (grpSel) grpSel.value = 'ALL';
+      if (catSel) catSel.value = 'ALL';
+      if (searchIn) searchIn.value = '';
+      if (sortSel) sortSel.value = 'date_desc';
+      if (typeof updateSearchClearBtn === 'function') updateSearchClearBtn();
+      if (typeof renderAll === 'function') renderAll();
+    }
+
+    function toggleBudgetFoodOnlyMode() {
+      appState.budgetFoodOnly = !appState.budgetFoodOnly;
+      persistStateToLocal();
+      renderOverview(computeFullAnalytics());
+      showToast(
+        appState.budgetFoodOnly
+          ? (appState.lang === 'he' ? 'התקציב מחושב על אוכל ומסעדות בלבד' : 'Budget scoped to Food & Dining only')
+          : (appState.lang === 'he' ? 'התקציב מחושב על כל ההוצאות' : 'Budget scoped to All Spending'),
+        '🎯'
+      );
     }
 
     function onMonthlyBudgetChanged() {
@@ -362,6 +451,7 @@
       const byMerchant = {};
       const byMonth = {};
       const byItem = {};
+      const byItemPriceHistory = {};
       const bySpecificPayment = {};
       const byCity = {};
       const byWeekday = [0, 0, 0, 0, 0, 0, 0];
@@ -375,7 +465,7 @@
 
       const ensureMonth = (ym) => {
         if (!byMonth[ym]) {
-          byMonth[ym] = { netSpend: 0, giftCardNet: 0, ordersCount: 0, serviceFeeSum: 0, delivPaidSum: 0, tipSum: 0 };
+          byMonth[ym] = { netSpend: 0, foodSpend: 0, giftCardNet: 0, ordersCount: 0, serviceFeeSum: 0, delivPaidSum: 0, tipSum: 0, byCategory: {} };
         }
         return byMonth[ym];
       };
@@ -438,6 +528,12 @@
               const itemQty = (r.item_qtys && Number(r.item_qtys[cleanItem]) > 0) ? Number(r.item_qtys[cleanItem]) : 1;
               byItem[cleanItem].count += itemQty;
               if (r.norm_place) byItem[cleanItem].merchants.add(r.norm_place);
+
+              const uPrice = r.item_prices && Number(r.item_prices[cleanItem]) > 0 ? Number(r.item_prices[cleanItem]) : 0;
+              if (uPrice > 0 && r.isoDate) {
+                if (!byItemPriceHistory[cleanItem]) byItemPriceHistory[cleanItem] = [];
+                byItemPriceHistory[cleanItem].push({ isoDate: r.isoDate, date: r.date, price: uPrice, merchant: r.norm_place || '' });
+              }
             });
           }
 
@@ -449,10 +545,20 @@
           if (r.norm_place) byCategory[cat].merchants.add(r.norm_place);
 
           const merch = r.norm_place || r.place;
-          if (!byMerchant[merch]) byMerchant[merch] = { gross: 0, credits: 0, docs: 0, orders: new Set(), cat, cityObj: r.cityObj };
+          if (!byMerchant[merch]) byMerchant[merch] = { gross: 0, credits: 0, docs: 0, orders: new Set(), cat, cityObj: r.cityObj, dates: [], items: {}, byMonth: {} };
           byMerchant[merch].gross += amt;
           byMerchant[merch].docs++;
           if (r.order_id) byMerchant[merch].orders.add(r.order_id);
+          if (r.isoDate) byMerchant[merch].dates.push(r.isoDate);
+          if (r.ym) byMerchant[merch].byMonth[r.ym] = (byMerchant[merch].byMonth[r.ym] || 0) + amt;
+          if (amt > 0 && Array.isArray(r.items)) {
+            r.items.forEach(rawItem => {
+              const ci = cleanItemLineText(String(rawItem || ''));
+              if (isOrderModifierOrNoiseItem(ci, String(rawItem || ''), false)) return;
+              const iq = (r.item_qtys && Number(r.item_qtys[ci]) > 0) ? Number(r.item_qtys[ci]) : 1;
+              byMerchant[merch].items[ci] = (byMerchant[merch].items[ci] || 0) + iq;
+            });
+          }
 
           if (r.cityObj && r.cityObj.verified) {
             const cKey = r.cityObj.he;
@@ -464,10 +570,12 @@
           if (r.ym) {
             const mo = ensureMonth(r.ym);
             mo.netSpend += amt;
+            if (isFoodOrDiningCategory(cat)) mo.foodSpend += amt;
             mo.ordersCount += 1;
             mo.serviceFeeSum += sFee;
             mo.delivPaidSum += Math.max(0, dBase - dDisc);
             mo.tipSum += tipVal;
+            if (cat) mo.byCategory[cat] = (mo.byCategory[cat] || 0) + amt;
           }
 
           if (typeof r.jsDay === 'number') {
@@ -567,8 +675,9 @@
           }
           const merch = r.norm_place || r.place;
           if (merch) {
-            if (!byMerchant[merch]) byMerchant[merch] = { gross: 0, credits: 0, docs: 0, orders: new Set(), cat: r.category, cityObj: r.cityObj };
+            if (!byMerchant[merch]) byMerchant[merch] = { gross: 0, credits: 0, docs: 0, orders: new Set(), cat: r.category, cityObj: r.cityObj, dates: [], items: {}, byMonth: {} };
             byMerchant[merch].credits += amt;
+            if (r.ym) byMerchant[merch].byMonth[r.ym] = (byMerchant[merch].byMonth[r.ym] || 0) - amt;
           }
           if (r.cityObj && r.cityObj.verified) {
             const cKey = r.cityObj.he;
@@ -576,7 +685,10 @@
             byCity[cKey].credits += amt;
           }
           if (r.ym) {
-            ensureMonth(r.ym).netSpend -= amt;
+            const mo = ensureMonth(r.ym);
+            mo.netSpend -= amt;
+            if (isFoodOrDiningCategory(r.category)) mo.foodSpend -= amt;
+            if (r.category) mo.byCategory[r.category] = (mo.byCategory[r.category] || 0) - amt;
           }
         } else if (r.doc_type === 'ביטול הזמנה') {
           giftCardCancel += amt;
@@ -604,10 +716,35 @@
       const latestMonthKey = sortedMonths.length ? sortedMonths[sortedMonths.length - 1] : '';
       const prevMonthKey = sortedMonths.length >= 2 ? sortedMonths[sortedMonths.length - 2] : '';
       const latestMonthSpend = latestMonthKey ? Math.max(0, Number(byMonth[latestMonthKey].netSpend || 0)) : 0;
+      const latestMonthFoodSpend = latestMonthKey ? Math.max(0, Number(byMonth[latestMonthKey].foodSpend || 0)) : 0;
       const prevMonthSpend = prevMonthKey ? Math.max(0, Number(byMonth[prevMonthKey].netSpend || 0)) : 0;
       const momChangePct = (prevMonthKey && prevMonthSpend > 0)
         ? Number((((latestMonthSpend - prevMonthSpend) / prevMonthSpend) * 100).toFixed(1))
         : null;
+
+      // Personal Dish Price Inflation Tracker (earliest vs latest unit price across >= 2 distinct dates)
+      const priceInflationList = [];
+      Object.entries(byItemPriceHistory).forEach(([dish, entries]) => {
+        const sorted = entries.slice().sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+        const first = sorted[0];
+        const last = sorted[sorted.length - 1];
+        if (first && last && first.isoDate !== last.isoDate && first.price >= 10) {
+          const diff = Number((last.price - first.price).toFixed(2));
+          const pct = Number(((diff / first.price) * 100).toFixed(1));
+          priceInflationList.push({
+            dish,
+            firstPrice: first.price,
+            lastPrice: last.price,
+            firstDate: first.date || first.isoDate,
+            lastDate: last.date || last.isoDate,
+            diff,
+            pct,
+            samples: sorted.length,
+            merchant: last.merchant || first.merchant
+          });
+        }
+      });
+      priceInflationList.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct) || b.samples - a.samples);
 
       return {
         totalDocs: recs.length,
@@ -650,8 +787,10 @@
         latestMonthKey,
         prevMonthKey,
         latestMonthSpend,
+        latestMonthFoodSpend,
         prevMonthSpend,
         momChangePct,
+        priceInflationList,
         byCategory,
         byMerchant,
         byMonth,
