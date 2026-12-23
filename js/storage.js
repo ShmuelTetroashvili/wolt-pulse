@@ -1,4 +1,4 @@
-// WoltPulse v8.0 — IndexedDB Persistence, Dark Mode, PWA Install & Diagnostics
+// WoltPulse v10.0 — IndexedDB Persistence, Dark Mode, PWA Install & Diagnostics
 
     // ==================== LOCAL INDEXEDDB PERSISTENCE LAYER (100% PRIVATE ON DEVICE) ====================
     const WoltPulseDB = (() => {
@@ -89,7 +89,8 @@
           excludeFriendsExpenses: appState.excludeFriendsExpenses,
           budgetFoodOnly: appState.budgetFoodOnly,
           monthlyBudget: appState.monthlyBudget,
-          customCategoryRules: appState.customCategoryRules
+          customCategoryRules: appState.customCategoryRules,
+          dismissedInsightIds: Array.isArray(appState.dismissedInsightIds) ? appState.dismissedInsightIds : []
         });
         if (appState.persistEnabled) {
           await WoltPulseDB.set('records', appState.records);
@@ -159,7 +160,7 @@
       if (location.protocol === 'file:') {
         try {
           const manifestObj = {
-            name: 'WoltPulse v9.0',
+            name: 'WoltPulse v10.0',
             short_name: 'WoltPulse',
             display: 'standalone',
             background_color: '#0F172A',
@@ -223,7 +224,7 @@
         memInfo = `Used: ${(m.usedJSHeapSize / 1048576).toFixed(1)} MB / Total: ${(m.totalJSHeapSize / 1048576).toFixed(1)} MB / Limit: ${(m.jsHeapSizeLimit / 1048576).toFixed(1)} MB`;
       }
       return [
-        '=== WOLTPULSE v9.0 DIAGNOSTIC & ERROR REPORT ===',
+        '=== WOLTPULSE v10.0 DIAGNOSTIC & ERROR REPORT ===',
         `Timestamp: ${new Date().toISOString()}`,
         `UserAgent: ${navigator.userAgent}`,
         `Viewport: ${window.innerWidth}x${window.innerHeight}`,

@@ -1,4 +1,4 @@
-// WoltPulse v9.0 — Constants, Dictionaries, Normalization & Categorization
+// WoltPulse v10.0 — Constants, Dictionaries, Normalization & Categorization
 
     if (window.pdfjsLib) {
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
@@ -63,6 +63,9 @@
       selectedDocIdxs: [],
       compareMonthA: '',
       compareMonthB: '',
+      insightsFocus: 'all',
+      insightsShowAll: false,
+      dismissedInsightIds: [],
       uploadAborted: false,
       activeTab: 'overview',
       phoneFrameMode: false,

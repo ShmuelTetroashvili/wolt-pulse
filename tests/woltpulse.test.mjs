@@ -10,6 +10,7 @@ const jsModuleFiles = [
   'js/storage.js',
   'js/analytics.js',
   'js/parser.js',
+  'js/insights_engine.js',
   'js/charts.js',
   'js/ui.js'
 ];
@@ -463,7 +464,7 @@ assert.ok(!html.includes('cdn.jsdelivr.net') && !html.includes('cdnjs.cloudflare
 assert.ok(html.includes('id="global-drop-overlay"'), 'Global drag-and-drop overlay must exist in index.html');
 assert.equal(typeof sandbox.initGlobalDragAndDrop, 'function', 'initGlobalDragAndDrop must be defined');
 assert.equal(typeof sandbox.saveReceiptMetadata, 'function', 'saveReceiptMetadata must be defined');
-assert.ok(html.includes('WoltPulse v9.0'), 'Version badge must be synced to v9.0');
+assert.ok(html.includes('WoltPulse v10.0'), 'Version badge must be synced to v10.0');
 
 // 19. v9.0 Analytics: Dish Unit Price Extraction, Price Inflation Tracker, Food-Only Budget & Merchant Drilldown Stats
 assert.equal(marketRec.item_prices['חלב תנובה מהדרין 3% 1 ליטר - מחיר מפוקח'], 7.27, 'Must extract unit price (7.27) for 3x supermarket item');
@@ -507,7 +508,44 @@ for (const reqId of ['settings-menu', 'overview-hero-banner', 'active-filter-chi
 }
 const manifestStr = fs.readFileSync(path.resolve('manifest.json'), 'utf8');
 const swStr = fs.readFileSync(path.resolve('sw.js'), 'utf8');
-assert.ok(manifestStr.includes('v9.0'), 'manifest.json must be synced to v9.0');
-assert.ok(swStr.includes('woltpulse-v9-cache-v1'), 'sw.js cache version must be bumped for v9.0');
+assert.ok(manifestStr.includes('v10.0'), 'manifest.json must be synced to v10.0');
+assert.ok(swStr.includes('woltpulse-v10-cache-v1'), 'sw.js cache version must be bumped for v10.0');
 
-console.log('✅ All 20 WoltPulse v9.0 unit & regression test suites passed!');
+// 21. v10.0 Zero-Template Behavioral Signal Engine: Two Different Users Receive Unique Personas & Signals
+sandbox.__userA = [
+  // User A: Late-night pizza/burger loyalist with abandoned favorite + price hike
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81001', order_id: 'c1'.repeat(12), place: 'פיצה סטורי | חיפה', items: ['פיצה מרגריטה'], item_prices: { 'פיצה מרגריטה': 60 }, total: 60, date: '02.01.2026', time: '23:15' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81002', order_id: 'c2'.repeat(12), place: 'פיצה סטורי | חיפה', items: ['פיצה מרגריטה'], item_prices: { 'פיצה מרגריטה': 75 }, total: 75, date: '05.01.2026', time: '23:30' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81003', order_id: 'c3'.repeat(12), place: 'מקדונלדס | חיפה', items: ['ארוחת ביג מק'], total: 65, date: '10.04.2026', time: '22:45' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81004', order_id: 'c4'.repeat(12), place: 'מקדונלדס | חיפה', items: ['ארוחת ביג מק'], total: 65, date: '12.04.2026', time: '23:10' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81005', order_id: 'c5'.repeat(12), place: 'מקדונלדס | חיפה', items: ['ארוחת ביג מק'], total: 65, date: '15.04.2026', time: '23:20' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81006', order_id: 'c6'.repeat(12), place: 'מקדונלדס | חיפה', items: ['ארוחת ביג מק'], total: 65, date: '18.04.2026', time: '22:30' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81007', order_id: 'c7'.repeat(12), place: 'מקדונלדס | חיפה', items: ['ארוחת ביג מק'], total: 65, date: '20.04.2026', time: '23:40' },
+  { doc_type: 'חשבונית מס / קבלה', doc_num: '81008', order_id: 'c8'.repeat(12), place: 'אואזיס | חיפה', items: ['גלידה'], total: 45, date: '22.04.2026', time: '22:15' }
+];
+vm.runInContext(`appState.excludeFriendsExpenses = true; appState.dateFrom = ''; appState.dateTo = ''; appState.records = reconcileAndEnrichDataset(__userA);`, sandbox);
+const resA = sandbox.runUniversalBehavioralInsightsEngine(sandbox.getDateFilteredRecords(), sandbox.computeFullAnalytics(), 'he');
+assert.ok(resA.persona && resA.persona.title.includes('לילה'), `User A should get late-night persona, got "${resA.persona && resA.persona.title}"`);
+assert.ok(resA.allSignals.some(s => s.id.startsWith('abandoned_fav_')), 'User A must detect abandoned favorite (Pizza Story)');
+assert.ok(resA.allSignals.some(s => s.id.startsWith('price_hike_')), 'User A must detect +25% pizza price inflation');
+assert.ok(resA.allSignals.some(s => s.id === 'chrono_night_owl'), 'User A must detect late-night chronotype');
+assert.ok(!resA.allSignals.some(s => s.id === 'geo_multi_city'), 'Single-city User A must NOT get multi-city insight');
+assert.ok(resA.allSignals.every(s => !s.title.includes('<span') && !s.body.includes('<span')), 'Insights text must be pure plain text without raw HTML spans');
+
+// 22. v10.0 Interactivity (Dismiss, Restore, Focus, Diverse Selection) & Universal Schema Normalization
+const normTx = sandbox.normalizeToUniversalTransactions([{ place: 'Netflix', total: 55, is_recurring: true, provider: 'Credit Card', currency: 'ILS' }])[0];
+assert.equal(normTx.provider, 'Credit Card');
+assert.equal(normTx.isRecurring, true);
+assert.equal(normTx.currency, 'ILS');
+
+const firstSigId = resA.allSignals[0].id;
+sandbox.dismissInsight(firstSigId);
+assert.ok(vm.runInContext(`appState.dismissedInsightIds.includes("${firstSigId}")`, sandbox), 'dismissInsight must store signal ID');
+sandbox.restoreDismissedInsights();
+assert.equal(vm.runInContext('appState.dismissedInsightIds.length', sandbox), 0, 'restoreDismissedInsights must clear dismissed IDs');
+
+for (const reqId of ['insights-persona-card', 'insights-focus-bar', 'insights-more-wrapper']) {
+  assert.ok(html.includes(`id="${reqId}"`), `v10.0 insights element #${reqId} must exist in index.html`);
+}
+
+console.log('✅ All 22 WoltPulse v10.0 unit & regression test suites passed!');

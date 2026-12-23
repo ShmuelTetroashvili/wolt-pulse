@@ -1,4 +1,4 @@
-// WoltPulse v9.0 — UI Rendering, Insights, Invoices Explorer, Merchant & Wrapped Modals, Bulk Actions, Undo & Bootstrap
+// WoltPulse v10.0 — UI Rendering, Adaptive Behavioral Insights, Invoices Explorer, Merchant & Wrapped Modals, Bulk Actions, Undo & Bootstrap
 
     let currentMerchantModalName = '';
     let invoiceSearchDebounceTimer = null;
@@ -139,9 +139,14 @@
       setTxt('lbl-global-drop-title', appState.lang === 'he' ? 'שחרר כאן קובצי PDF, ZIP או JSON' : 'Drop PDF, ZIP, or JSON Files Here');
       setTxt('lbl-global-drop-sub', appState.lang === 'he' ? 'החילוץ והניתוח יתחילו אוטומטית ופרטית במכשיר שלך' : 'Extraction and analysis run automatically & privately on your device');
 
-      // v9.0 static labels (Settings menu, Wrapped, Export Guide, Bulk Actions, Modals, Undo)
+      // v10.0 static labels (Settings menu, Adaptive Behavioral Insights, Wrapped, Export Guide, Bulk Actions, Modals, Undo)
       const isHe = appState.lang === 'he';
-      setTxt('top-util-status', 'WoltPulse v9.0');
+      setTxt('top-util-status', 'WoltPulse v10.0');
+      setTxt('insights-main-title', isHe ? 'תובנות והרגלי צריכה אישיים' : 'Personal Behavioral Insights');
+      setTxt('insights-main-sub', isHe
+        ? 'המנוע סורק אוטומטית 20+ גלאי התנהגות ואנומליות ומציג רק את הדפוסים הכי מפתיעים ומובהקים שלך — ללא תבניות קבועות.'
+        : 'Automatically scans 20+ behavioral & anomaly detectors and surfaces only your most surprising, statistically significant patterns — zero fixed templates.');
+      setTxt('rec-box-title', isHe ? '🎯 תוכנית פעולה ממוקדת לחיסכון' : '🎯 Targeted Coach Action Plan');
       setTxt('lbl-settings-menu-title', isHe ? 'הגדרות וכלים' : 'Settings & Tools');
       setTxt('lbl-settings-lang', isHe ? 'שפת ממשק' : 'Language');
       setTxt('lbl-wrapped-btn-overview', 'Wolt Wrapped');
@@ -628,27 +633,95 @@
     }
 
 
-    // ==================== REQUIREMENT 8: 100% PERSONALIZED, RELEVANCE-FILTERED INSIGHTS ENGINE ====================
+    // ==================== UNIVERSAL ADAPTIVE BEHAVIORAL INSIGHTS RENDERER ====================
+    function renderSingleInsightCardHtml(c, isHe) {
+      const col = safeCssColor(c.accent, '#009DE0');
+      const drill = c.drilldown && c.drilldown.type && c.drilldown.type !== 'none' && c.drilldown.value ? c.drilldown : null;
+      const drillBtnHtml = drill ? `
+        <button type="button" data-insight-drill-type="${escapeHtml(drill.type)}" data-insight-drill-val="${escapeHtml(drill.value)}" class="mt-2 w-full px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0077AC] border border-sky-200 text-[11px] font-extrabold transition flex items-center justify-between gap-2">
+          <span class="truncate">🔍 ${escapeHtml(drill.label || (isHe ? 'צפה בחשבוניות התומכות' : 'View Supporting Invoices'))}</span>
+          <span class="shrink-0">${isHe ? '←' : '→'}</span>
+        </button>
+      ` : '';
+
+      return `
+        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between space-y-3">
+          <div class="space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold" style="background:${col}18; color:${col}">${escapeHtml(c.tag)}</span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold ltr-num" title="${isHe ? 'מדד הפתעה ומובהקות אישית' : 'Personal Surprise Score'}">⚡ ${Number(c.surpriseScore || 0)}/100</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-xl leading-none">${escapeHtml(c.icon || '💡')}</span>
+                <button type="button" data-dismiss-insight="${escapeHtml(c.id)}" title="${isHe ? 'לא רלוונטי לי — הסתר תובנה זו' : 'Not relevant — dismiss'}" aria-label="${isHe ? 'דלג על תובנה' : 'Dismiss insight'}" class="w-6 h-6 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 text-[11px] font-black flex items-center justify-center transition">✕</button>
+              </div>
+            </div>
+            <h3 class="font-black text-sm sm:text-base text-slate-900 leading-snug">${escapeHtml(c.title)}</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(c.body)}</p>
+          </div>
+          <div class="pt-3 border-t border-slate-100 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-500">${escapeHtml(c.metricLabel)}</span>
+              <span class="text-sm sm:text-base font-black text-slate-900 shrink-0 ltr-num">${escapeHtml(c.metricVal)}</span>
+            </div>
+            ${drillBtnHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectDiverseTopSignals(signals, maxPrimary = 6) {
+      if (signals.length <= maxPrimary) return { primary: signals, secondary: [] };
+      const primary = [];
+      const usedIds = new Set();
+      // Guarantee at least 1 top signal from each active domain for balanced diversity
+      ['anomalies', 'rhythms', 'efficiency'].forEach(dom => {
+        const firstInDom = signals.find(s => s.domain === dom && !usedIds.has(s.id));
+        if (firstInDom && primary.length < maxPrimary) {
+          primary.push(firstInDom);
+          usedIds.add(firstInDom.id);
+        }
+      });
+      // Fill remaining primary slots strictly by highest surpriseScore
+      for (const s of signals) {
+        if (primary.length >= maxPrimary) break;
+        if (!usedIds.has(s.id)) {
+          primary.push(s);
+          usedIds.add(s.id);
+        }
+      }
+      primary.sort((a, b) => b.surpriseScore - a.surpriseScore);
+      const secondary = signals.filter(s => !usedIds.has(s.id));
+      return { primary, secondary };
+    }
+
     function renderInsights(stats) {
       const isHe = appState.lang === 'he';
+      const personaEl = document.getElementById('insights-persona-card');
+      const focusBarEl = document.getElementById('insights-focus-bar');
       const gridEl = document.getElementById('insights-cards-grid');
+      const moreWrap = document.getElementById('insights-more-wrapper');
       const recWrap = document.getElementById('recommendations-box-wrapper');
       const recListEl = document.getElementById('recommendations-list');
 
       if (!gridEl) return;
 
       if (stats.totalDocs === 0) {
+        if (personaEl) { personaEl.classList.add('hidden'); personaEl.innerHTML = ''; }
+        if (focusBarEl) { focusBarEl.classList.add('hidden'); focusBarEl.innerHTML = ''; }
+        if (moreWrap) { moreWrap.classList.add('hidden'); moreWrap.innerHTML = ''; }
         if (recWrap) recWrap.classList.add('hidden');
         gridEl.innerHTML = `
           <div class="col-span-full bg-white rounded-3xl p-8 text-center border border-slate-200/80 space-y-3">
             <div class="text-4xl">💡</div>
             <h3 class="font-black text-base sm:text-lg text-slate-900">
-              ${isHe ? 'העלה את החשבוניות שלך לקבלת תובנות מותאמות אישית' : 'Upload Your Invoices for Personalized Insights'}
+              ${isHe ? 'העלה חשבוניות כדי לגלות את הדפוסים ההתנהגותיים שלך' : 'Upload Invoices to Uncover Your Behavioral Patterns'}
             </h3>
             <p class="text-xs sm:text-sm text-slate-500 max-w-lg mx-auto leading-relaxed">
               ${isHe
-                ? 'מנוע התובנות אינו משתמש בתבניות קבועות מראש — הוא מנתח את בתי העסק, השעות, הימים, העמלות ואמצעי התשלום שעולים מהחשבוניות שלך ומפיק תובנות הרלוונטיות אך ורק אליך.'
-                : 'Our insights engine never uses hardcoded templates — it analyzes the exact merchants, hours, days, fees, and payment methods in your uploaded invoices to generate insights relevant strictly to you.'}
+                ? 'ללא תבניות קבועות מראש — המנוע סורק אוטומטית אנומליות, שינויי הרגלים, מחזור משכורת, מועדפים שננטשו, התייקרות מנות וריכוזיות 80/20 ומציג רק מה שבאמת מפתיע אצלך.'
+                : 'Zero hardcoded templates — our discovery engine automatically scans anomalies, habit pivots, payday rhythms, abandoned favorites, item inflation, and 80/20 loyalty to surface only what stands out for you.'}
             </p>
             <button onclick="switchTab('upload')" class="px-5 py-2.5 rounded-2xl bg-[#009DE0] text-white font-extrabold text-xs sm:text-sm shadow-sm">
               📤 ${isHe ? 'העלה קובצי חשבוניות כעת' : 'Upload Invoice Files Now'}
@@ -658,289 +731,120 @@
         return;
       }
 
-      if (recWrap) recWrap.classList.remove('hidden');
+      const engineRes = runUniversalBehavioralInsightsEngine(getDateFilteredRecords(), stats, appState.lang);
+      const dismissedSet = new Set(Array.isArray(appState.dismissedInsightIds) ? appState.dismissedInsightIds : []);
+      const activeSignals = engineRes.allSignals.filter(s => !dismissedSet.has(s.id));
+      const dismissedCount = engineRes.allSignals.length - activeSignals.length;
 
-      const dynamicCards = [];
-      const dynamicRecs = [];
-
-      // 1. Dominant Specific Category Insight
-      const sortedCats = Object.entries(stats.byCategory)
-        .filter(([k]) => k !== 'מינוי Wolt+')
-        .map(([k, v]) => ({ key: k, net: Number((v.gross - v.credits).toFixed(2)), orders: v.orders.size, merchants: Array.from(v.merchants || []) }))
-        .filter(x => x.net > 0)
-        .sort((a, b) => b.net - a.net);
-
-      if (sortedCats.length > 0) {
-        const topCat = sortedCats[0];
-        const topCatMeta = getCategoryMeta(topCat.key);
-        const topCatName = escapeHtml(translateCategory(topCat.key));
-        const topPct = stats.totalConsumptionNet > 0 ? ((topCat.net / stats.totalConsumptionNet) * 100).toFixed(1) : '100.0';
-        const sampleMerch = escapeHtml(topCat.merchants.slice(0, 3).join(', '));
-        const secondCatText = sortedCats.length > 1
-          ? (isHe
-              ? ` במקום השני ניצבת קטגוריית "${escapeHtml(translateCategory(sortedCats[1].key))}" עם ${fmtILS(sortedCats[1].net)} (${((sortedCats[1].net / stats.totalConsumptionNet) * 100).toFixed(1)}%).`
-              : ` Your second largest category is "${escapeHtml(translateCategory(sortedCats[1].key))}" at ${fmtILS(sortedCats[1].net)} (${((sortedCats[1].net / stats.totalConsumptionNet) * 100).toFixed(1)}%).`)
-          : '';
-
-        dynamicCards.push({
-          icon: topCatMeta.icon,
-          tag: isHe ? 'קטגוריה ספציפית מובילה' : 'Primary Specific Category',
-          color: topCatMeta.color,
-          title: isHe
-            ? `${topCatName} מובילה עם ${topPct}% מסך ההוצאות שלך`
-            : `${topCatName} Leads at ${topPct}% of Your Total Spend`,
-          body: isHe
-            ? `מתוך ${sortedCats.length} קטגוריות ספציפיות שנוצרו מהחשבוניות שהעלית, עיקר ההוצאה שלך מופנה ל"${topCatName}" בסך ${fmtILS(topCat.net)} על פני ${topCat.orders} הזמנות (בתי עסק מובילים: ${sampleMerch}).${secondCatText}`
-            : `Across ${sortedCats.length} specific categories generated from your uploaded invoices, your #1 category is "${topCatName}" totaling ${fmtILS(topCat.net)} across ${topCat.orders} orders (key merchants: ${sampleMerch}).${secondCatText}`,
-          metricLabel: isHe ? `סה"כ ב-${topCatName}` : `Total in ${topCatName}`,
-          metricVal: fmtILS(topCat.net)
-        });
-      }
-
-      // 2. Merchant Loyalty vs. Variety Insight
-      const merchList = Object.entries(stats.byMerchant)
-        .map(([name, v]) => ({ name, net: Number((v.gross - v.credits).toFixed(2)), orders: v.orders.size }))
-        .filter(x => x.net > 0);
-
-      if (merchList.length > 0) {
-        const byFreq = [...merchList].sort((a, b) => b.orders - a.orders || b.net - a.net);
-        const bySpend = [...merchList].sort((a, b) => b.net - a.net);
-        const fav = byFreq[0];
-        const topSpender = bySpend[0];
-        const uniqueMerchCount = merchList.length;
-
-        const favName = escapeHtml(fav.name);
-        const topSpenderName = escapeHtml(topSpender.name);
-        if (fav.orders >= 2) {
-          const favShareOrders = stats.actualOrdersDocs > 0 ? ((fav.orders / stats.actualOrdersDocs) * 100).toFixed(1) : '0.0';
-          dynamicCards.push({
-            icon: '🏪',
-            tag: isHe ? 'נאמנות למותגים ובתי עסק' : 'Merchant Loyalty & Habits',
-            color: '#FF3008',
-            title: isHe
-              ? `המקום הקבוע שלך: ${favName} (${fav.orders} הזמנות)`
-              : `Your Go-To Spot: ${favName} (${fav.orders} Orders)`,
-            body: isHe
-              ? `הזמנת מ-${uniqueMerchCount} בתי עסק שונים. המקום שבו הזמנת בתדירות הגבוהה ביותר הוא "${favName}" (${fav.orders} הזמנות המהוות ${favShareOrders}% מסך ההזמנות שלך, בסך ${fmtILS(fav.net)}).`
-              : `You ordered from ${uniqueMerchCount} distinct merchants. Your most frequent spot is "${favName}" (${fav.orders} orders, representing ${favShareOrders}% of all orders, totaling ${fmtILS(fav.net)}).`,
-            metricLabel: isHe ? `ממוצע להזמנה ב-${favName}` : `Avg Order at ${favName}`,
-            metricVal: fmtILS(fav.net / fav.orders)
-          });
+      // 1. Dynamic Consumer Persona Card
+      if (personaEl) {
+        if (engineRes.persona) {
+          const p = engineRes.persona;
+          personaEl.classList.remove('hidden');
+          personaEl.innerHTML = `
+            <div class="bg-white rounded-3xl p-5 shadow-sm border border-sky-200/90 space-y-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-14 h-14 rounded-2xl bg-sky-100 text-3xl flex items-center justify-center shrink-0 shadow-sm">${escapeHtml(p.emoji)}</div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full bg-sky-100 text-[#0077AC] text-[10px] font-extrabold">${isHe ? 'פרופיל הצרכנות האישי שלך' : 'Your Consumer Persona'}</span>
+                    <span class="text-[10px] font-bold text-slate-400">${escapeHtml(p.subtitle)}</span>
+                  </div>
+                  <h3 class="text-base sm:text-lg font-black text-slate-900 mt-1">${escapeHtml(p.title)}</h3>
+                </div>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">${escapeHtml(p.narrative)}</p>
+              ${p.traits.length ? `<div class="flex flex-wrap gap-1.5 pt-0.5">${p.traits.map(tr => `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold">✦ ${escapeHtml(tr)}</span>`).join('')}</div>` : ''}
+            </div>
+          `;
         } else {
-          dynamicCards.push({
-            icon: '🧭',
-            tag: isHe ? 'גיוון צרכני' : 'High Merchant Variety',
-            color: '#FF3008',
-            title: isHe
-              ? `גיוון מרבי: ${uniqueMerchCount} בתי עסק שונים`
-              : `Maximum Variety: ${uniqueMerchCount} Distinct Merchants Explored`,
-            body: isHe
-              ? `הזמנת מ-${uniqueMerchCount} בתי עסק שונים! בית העסק שבו נרשמה ההוצאה הגבוהה ביותר הוא "${topSpenderName}" בסך ${fmtILS(topSpender.net)}.`
-              : `You ordered across ${uniqueMerchCount} different merchants! Your highest-spend merchant is "${topSpenderName}" at ${fmtILS(topSpender.net)}.`,
-            metricLabel: isHe ? 'מספר בתי עסק שונים' : 'Unique Merchants',
-            metricVal: `${uniqueMerchCount}`
-          });
+          personaEl.classList.add('hidden');
+          personaEl.innerHTML = '';
         }
       }
 
-      // 3. Basket Size Profile
-      if (stats.orderBaskets.length > 0 && stats.largestOrder) {
-        const avgBasket = stats.actualOrdersNet / Math.max(1, stats.orderBaskets.length);
-        const smallOrders = stats.orderBaskets.filter(v => v < 75).length;
-        const largeOrders = stats.orderBaskets.filter(v => v >= 200).length;
-
-        dynamicCards.push({
-          icon: '🧺',
-          tag: isHe ? 'ניתוח גודל סל קנייה' : 'Basket Size Profile',
-          color: '#0EA5E9',
-          title: isHe
-            ? `סל ממוצע של ${fmtILS(avgBasket)} (חציון: ${fmtILS(stats.medianBasket)})`
-            : `Average Basket of ${fmtILS(avgBasket)} (Median: ${fmtILS(stats.medianBasket)})`,
-          body: isHe
-            ? `ההזמנה הבודדת הגבוהה ביותר שלך בוצעה ב-"${escapeHtml(stats.largestOrder.norm_place)}" בתאריך ${escapeHtml(stats.largestOrder.date || 'ללא תאריך')} בסך ${fmtILS(stats.largestOrder.total)}. מתוך ${stats.orderBaskets.length} הזמנות, ${smallOrders} היו מתחת ל-₪75 ו-${largeOrders} מעל ₪200.`
-            : `Your largest single order was at "${escapeHtml(stats.largestOrder.norm_place)}" on ${escapeHtml(stats.largestOrder.date || 'no date')} for ${fmtILS(stats.largestOrder.total)}. Out of ${stats.orderBaskets.length} orders, ${smallOrders} were under ₪75 and ${largeOrders} were ≥₪200.`,
-          metricLabel: isHe ? 'ההזמנה הגדולה ביותר' : 'Largest Single Order',
-          metricVal: fmtILS(stats.largestOrder.total)
-        });
+      // 2. Focus Filter Bar (All / Anomalies / Rhythms / Efficiency + Restore Dismissed)
+      const countByDom = {
+        all: activeSignals.length,
+        anomalies: activeSignals.filter(s => s.domain === 'anomalies').length,
+        rhythms: activeSignals.filter(s => s.domain === 'rhythms').length,
+        efficiency: activeSignals.filter(s => s.domain === 'efficiency').length
+      };
+      const curFocus = appState.insightsFocus || 'all';
+      if (focusBarEl) {
+        focusBarEl.classList.remove('hidden');
+        const pills = [
+          { key: 'all', lbl: isHe ? `הכל (${countByDom.all})` : `All (${countByDom.all})` },
+          { key: 'anomalies', lbl: isHe ? `⚡ אנומליות (${countByDom.anomalies})` : `⚡ Anomalies (${countByDom.anomalies})` },
+          { key: 'rhythms', lbl: isHe ? `⏰ זמן והרגלים (${countByDom.rhythms})` : `⏰ Rhythms (${countByDom.rhythms})` },
+          { key: 'efficiency', lbl: isHe ? `💰 יעילות וחיסכון (${countByDom.efficiency})` : `💰 Efficiency (${countByDom.efficiency})` }
+        ];
+        focusBarEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${pills.map(p => `
+              <button type="button" data-insights-focus="${p.key}" class="px-3 py-1 rounded-xl text-[11px] font-extrabold transition ${curFocus === p.key ? 'wolt-pill-active' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${escapeHtml(p.lbl)}</button>
+            `).join('')}
+          </div>
+          ${dismissedCount > 0 ? `<button type="button" onclick="restoreDismissedInsights()" class="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition">↩ ${isHe ? `שחזר ${dismissedCount} שדולגו` : `Restore ${dismissedCount} dismissed`}</button>` : ''}
+        `;
       }
 
-      // 4. Time-of-Day & Day-of-Week Behavioral Rhythm
-      const totalTimedOrders = stats.byHourBucket.morning.count + stats.byHourBucket.lunch.count + stats.byHourBucket.evening.count + stats.byHourBucket.night.count;
-      if (totalTimedOrders > 0) {
-        const buckets = [
-          { key: 'morning', he: 'שעות הבוקר (06:00–10:59)', en: 'Morning Hours (06:00–10:59)', ...stats.byHourBucket.morning },
-          { key: 'lunch', he: 'שעות הצהריים (11:00–16:59)', en: 'Lunch Hours (11:00–16:59)', ...stats.byHourBucket.lunch },
-          { key: 'evening', he: 'שעות הערב (17:00–21:59)', en: 'Evening Hours (17:00–21:59)', ...stats.byHourBucket.evening },
-          { key: 'night', he: 'שעות הלילה (22:00–05:59)', en: 'Late Night (22:00–05:59)', ...stats.byHourBucket.night }
-        ].sort((a, b) => b.count - a.count || b.sum - a.sum);
+      // 3. Filter & Select Top Diverse Signals + Secondary Expandable Signals
+      const scopedSignals = curFocus === 'all'
+        ? activeSignals
+        : activeSignals.filter(s => s.domain === curFocus);
 
-        const topWindow = buckets[0];
-        const winPct = ((topWindow.count / totalTimedOrders) * 100).toFixed(1);
-        const dayNamesHe = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-        const dayNamesEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        let peakDayIdx = 0;
-        for (let d = 1; d < 7; d++) {
-          if (stats.byWeekday[d] > stats.byWeekday[peakDayIdx]) peakDayIdx = d;
+      if (scopedSignals.length === 0) {
+        if (moreWrap) { moreWrap.classList.add('hidden'); moreWrap.innerHTML = ''; }
+        gridEl.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl p-6 text-center border border-slate-200/80 space-y-2">
+            <div class="text-2xl">🔎</div>
+            <div class="font-extrabold text-sm text-slate-900">${isHe ? 'לא זוהו סיגנלים חריגים במיקוד הזה' : 'No standout signals detected in this focus'}</div>
+            <p class="text-xs text-slate-500">${isHe ? 'המנוע מציג רק ממצאים מובהקים באמת — עבור ל"הכל" או העלה עוד חשבוניות ממספר חודשים.' : 'Only genuinely significant signals are shown — switch to "All" or upload invoices spanning more dates.'}</p>
+          </div>
+        `;
+      } else {
+        const { primary, secondary } = curFocus === 'all'
+          ? selectDiverseTopSignals(scopedSignals, 6)
+          : { primary: scopedSignals, secondary: [] };
+
+        gridEl.innerHTML = primary.map(c => renderSingleInsightCardHtml(c, isHe)).join('');
+
+        if (moreWrap) {
+          if (secondary.length > 0) {
+            moreWrap.classList.remove('hidden');
+            const expanded = Boolean(appState.insightsShowAll);
+            moreWrap.innerHTML = `
+              <div class="flex justify-center">
+                <button id="btn-toggle-more-insights" type="button" onclick="toggleShowMoreInsights()" class="px-4 py-2 rounded-2xl bg-white hover:bg-sky-50 text-[#0077AC] border border-sky-200 shadow-sm text-xs font-extrabold transition">
+                  ${expanded
+                    ? (isHe ? '▲ הסתר סיגנלים נוספים' : '▲ Hide Additional Signals')
+                    : (isHe ? `🔍 גלה עוד ${secondary.length} סיגנלים נוספים שזוהו` : `🔍 Discover ${secondary.length} More Detected Signals`)}
+                </button>
+              </div>
+              ${expanded ? `<div class="mobile-stack-grid grid grid-cols-1 md:grid-cols-2 gap-4">${secondary.map(c => renderSingleInsightCardHtml(c, isHe)).join('')}</div>` : ''}
+            `;
+          } else {
+            moreWrap.classList.add('hidden');
+            moreWrap.innerHTML = '';
+          }
         }
-        const peakDayName = isHe ? `יום ${dayNamesHe[peakDayIdx]}` : dayNamesEn[peakDayIdx];
-
-        dynamicCards.push({
-          icon: '⏰',
-          tag: isHe ? 'דפוסי ימים ושעות הזמנה' : 'Ordering Timing & Chronotype',
-          color: '#8B5CF6',
-          title: isHe
-            ? `שיא הפעילות ב${topWindow.he} (${winPct}%) ובימי ${dayNamesHe[peakDayIdx]}`
-            : `Peak Activity in ${topWindow.en} (${winPct}%) & on ${peakDayName}s`,
-          body: isHe
-            ? `חלון ההזמנה המועדף עליך הוא ${topWindow.he} עם ${topWindow.count} הזמנות בסך ${fmtILS(topWindow.sum)}. היום הפעיל ביותר בשבוע מבחינת הוצאה הוא ${peakDayName} (${fmtILS(stats.byWeekday[peakDayIdx])}).`
-            : `Your primary ordering window is ${topWindow.en} with ${topWindow.count} orders (${fmtILS(topWindow.sum)}). Your highest-spending day of the week is ${peakDayName} (${fmtILS(stats.byWeekday[peakDayIdx])}).`,
-          metricLabel: isHe ? `הוצאה ב${peakDayName}` : `Spend on ${peakDayName}`,
-          metricVal: fmtILS(stats.byWeekday[peakDayIdx])
-        });
       }
 
-      // 5. Specific Payment Methods Profile
-      const specPayArr = Object.entries(stats.bySpecificPayment)
-        .map(([label, obj]) => ({ label, sum: obj.sum, count: obj.count }))
-        .filter(x => x.sum > 0)
-        .sort((a, b) => b.sum - a.sum);
-
-      if (specPayArr.length > 0) {
-        const topPay = specPayArr[0];
-        const totalPay = specPayArr.reduce((a, b) => a + b.sum, 0);
-        const topPayPct = totalPay > 0 ? ((topPay.sum / totalPay) * 100).toFixed(1) : '100.0';
-        const topPayLbl = escapeHtml(topPay.label);
-        const allPayNames = specPayArr.map(p => `${escapeHtml(p.label)} (${fmtILS(p.sum)})`).join(' • ');
-
-        dynamicCards.push({
-          icon: '💳',
-          tag: isHe ? 'פרופיל אמצעי תשלום ספציפיים' : 'Specific Payment Methods Profile',
-          color: '#10B981',
-          title: isHe
-            ? `אמצעי התשלום העיקרי: ${topPayLbl} (${topPayPct}%)`
-            : `Primary Payment Method: ${topPayLbl} (${topPayPct}%)`,
-          body: isHe
-            ? `זוהו ${specPayArr.length} אמצעי תשלום ספציפיים בחשבוניות שהעלית: ${allPayNames}.`
-            : `Detected ${specPayArr.length} specific payment methods across your uploaded invoices: ${allPayNames}.`,
-          metricLabel: isHe ? `שולם באמצעות ${topPayLbl}` : `Paid via ${topPayLbl}`,
-          metricVal: fmtILS(topPay.sum)
-        });
-      }
-
-      // 6. STRICTLY CONDITIONAL: Employer Meal Benefits Insight (ONLY if used!)
-      const totalBenefitsUsed = stats.employerBenefitTotalInOrders + stats.giftCardFromBenefits;
-      if (totalBenefitsUsed > 0) {
-        const methodsUsedStr = escapeHtml(stats.employerBenefitMethods.join(', '));
-        dynamicCards.push({
-          icon: '🏢',
-          tag: isHe ? 'ניצול תקציב הסעדה ממעסיק' : 'Employer Meal Benefits Usage',
-          color: '#14B8A6',
-          title: isHe
-            ? `ניצול תקציב מעסיק בסך ${fmtILS(totalBenefitsUsed)} (${methodsUsedStr})`
-            : `Utilized ${fmtILS(totalBenefitsUsed)} in Employer Benefits (${methodsUsedStr})`,
-          body: isHe
-            ? `בחשבוניות שהעלית זוהה שימוש בתקציב מעסיק (${methodsUsedStr}): ${fmtILS(stats.employerBenefitTotalInOrders)} שולמו ישירות בהזמנות שוטפות${stats.giftCardFromBenefits > 0 ? `, ובנוסף ${fmtILS(stats.giftCardFromBenefits)} שימשו לטעינת Wolt Gift Card.` : '.'}`
-            : `Your uploaded invoices include employer benefit payments (${methodsUsedStr}): ${fmtILS(stats.employerBenefitTotalInOrders)} applied directly to orders${stats.giftCardFromBenefits > 0 ? `, plus ${fmtILS(stats.giftCardFromBenefits)} used to load Wolt Gift Cards.` : '.'}`,
-          metricLabel: isHe ? 'סה"כ מימון מתקציב מעסיק' : 'Total Employer Benefit Funding',
-          metricVal: fmtILS(totalBenefitsUsed)
-        });
-      }
-
-      // 7. STRICTLY CONDITIONAL: Wolt Gift Card Wallet Insight (ONLY if used!)
-      if (stats.giftCardDocs > 0 || stats.giftCardRedeemedInOrders > 0) {
-        dynamicCards.push({
-          icon: '🎁',
-          tag: isHe ? 'פעילות ארנק Wolt Gift Card' : 'Wolt Gift Card Wallet Activity',
-          color: '#0284C7',
-          title: isHe
-            ? `טעינות גיפט קארד נטו: ${fmtILS(stats.giftCardNet)} מול מימוש של ${fmtILS(stats.giftCardRedeemedInOrders)}`
-            : `Net Gift Card Loads: ${fmtILS(stats.giftCardNet)} vs. Redemptions: ${fmtILS(stats.giftCardRedeemedInOrders)}`,
-          body: isHe
-            ? `העלית ${stats.giftCardDocs} מסמכי רכישת Wolt Gift Card בסך נטו של ${fmtILS(stats.giftCardNet)}, ומימשת ${fmtILS(stats.giftCardRedeemedInOrders)} באמצעות גיפט קארד בתוך ההזמנות בפועל.`
-            : `You uploaded ${stats.giftCardDocs} Wolt Gift Card purchase records totaling ${fmtILS(stats.giftCardNet)} net, and redeemed ${fmtILS(stats.giftCardRedeemedInOrders)} inside actual orders.`,
-          metricLabel: isHe ? 'מומש בהזמנות בפועל' : 'Redeemed in Orders',
-          metricVal: fmtILS(stats.giftCardRedeemedInOrders)
-        });
-      }
-
-      // 8. CONDITIONAL: Wolt+ Free-Delivery Savings & Net ROI Insight
-      if (stats.totalWoltPlusSaved > 0 || stats.woltPlusDocs > 0) {
-        const wpNetRoi = Number((stats.totalWoltPlusSaved - stats.woltPlusGross).toFixed(2));
-        const avgSave = stats.woltPlusFreeDeliveryOrdersCount > 0 ? (stats.totalWoltPlusSaved / stats.woltPlusFreeDeliveryOrdersCount) : 0;
-        const avgSub = stats.woltPlusPaidDocs > 0 ? (stats.woltPlusGross / stats.woltPlusPaidDocs) : 39;
-        const breakEven = avgSave > 0 ? Math.ceil(avgSub / avgSave) : null;
-        const isProfit = wpNetRoi >= 0;
-        dynamicCards.push({
-          icon: isProfit ? '⚡' : '📉',
-          tag: isHe ? 'רווחיות וחיסכון Wolt+ (ROI)' : 'Wolt+ Net ROI & Savings',
-          color: isProfit ? '#10B981' : '#EF4444',
-          title: isHe
-            ? (isProfit
-                ? `רווח נקי של ${fmtILS(wpNetRoi, true)} ממינוי Wolt+ (${stats.woltPlusFreeDeliveryOrdersCount} משלוחי חינם)`
-                : `המינוי בהפסד של ${fmtILS(wpNetRoi)} — חסכת ${fmtILS(stats.totalWoltPlusSaved)} מול ${fmtILS(stats.woltPlusGross)}`)
-            : (isProfit
-                ? `Net Profit of ${fmtILS(wpNetRoi, true)} on Wolt+ (${stats.woltPlusFreeDeliveryOrdersCount} Free Deliveries)`
-                : `Net Loss of ${fmtILS(wpNetRoi)} on Wolt+ (${fmtILS(stats.totalWoltPlusSaved)} saved vs. ${fmtILS(stats.woltPlusGross)})`),
-          body: isHe
-            ? `חסכת ${fmtILS(stats.totalWoltPlusSaved)} על משלוחים מול עלות מינוי מצטברת של ${fmtILS(stats.woltPlusGross)}.${breakEven ? ` נקודת האיזון שלך היא ~${breakEven} הזמנות בחודש (ממוצע חיסכון ${fmtILS(avgSave)} להזמנה).` : ''}`
-            : `You saved ${fmtILS(stats.totalWoltPlusSaved)} on delivery fees vs. ${fmtILS(stats.woltPlusGross)} in subscription fees.${breakEven ? ` Your break-even point is ~${breakEven} orders/month (avg ${fmtILS(avgSave)} saved/order).` : ''}`,
-          metricLabel: isHe ? 'רווח / הפסד נטו (Wolt+)' : 'Net Wolt+ ROI',
-          metricVal: fmtILS(wpNetRoi, true)
-        });
-      }
-
-      gridEl.innerHTML = dynamicCards.map(c => `
-        <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between space-y-3">
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold" style="background:${c.color}15; color:${c.color}">${c.tag}</span>
-              <span class="text-2xl shrink-0">${c.icon}</span>
+      // 4. Quantified Coach Action Plan
+      const actions = engineRes.actionPlan || [];
+      if (recWrap && recListEl) {
+        recWrap.classList.toggle('hidden', actions.length === 0);
+        recListEl.innerHTML = actions.map(r => `
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between space-y-2">
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-lg shrink-0">${escapeHtml(r.icon)}</span>
+                <span class="font-extrabold text-xs sm:text-sm text-slate-900">${escapeHtml(r.title)}</span>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(r.desc)}</p>
             </div>
-            <h3 class="font-black text-sm sm:text-base text-slate-900 leading-snug">${c.title}</h3>
-            <p class="text-xs text-slate-600 leading-relaxed">${c.body}</p>
-          </div>
-          <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-slate-500">${c.metricLabel}</span>
-            <span class="text-sm sm:text-base font-black text-slate-900 shrink-0">${c.metricVal}</span>
-          </div>
-        </div>
-      `).join('');
-
-      if (stats.totalServiceFee > 0) {
-        const smallCount = stats.orderBaskets.filter(v => v < 80).length;
-        dynamicRecs.push({
-          icon: '💡',
-          title: isHe ? 'חיסכון בדמי תפעול ואיחוד הזמנות' : 'Cut Service Fees by Bundling Small Orders',
-          desc: isHe
-            ? `שילמת ${fmtILS(stats.totalServiceFee)} בדמי תפעול (${smallCount} הזמנות היו מתחת ל-₪80). ריכוז קניות להזמנות מרוכזות יפחית את עמלות התפעול.`
-            : `You paid ${fmtILS(stats.totalServiceFee)} in service fees (${smallCount} orders under ₪80). Bundling smaller orders reduces platform fees.`
-        });
-      }
-      if (stats.totalWoltPlusSaved > 0) {
-        dynamicRecs.push({
-          icon: '⚡',
-          title: isHe ? 'ניצול משלוחי חינם ב-Wolt+' : 'Maximize Wolt+ Free Deliveries',
-          desc: isHe
-            ? `חסכת עד כה ${fmtILS(stats.totalWoltPlusSaved)} ב-${stats.woltPlusFreeDeliveryOrdersCount} הזמנות עם משלוח חינם של Wolt+. העדפת בתי עסק הכלולים ב-Wolt+ תגדיל את החיסכון החודשי.`
-            : `You saved ${fmtILS(stats.totalWoltPlusSaved)} across ${stats.woltPlusFreeDeliveryOrdersCount} Wolt+ free-delivery orders. Prioritizing Wolt+ venues maximizes your ROI.`
-        });
-      }
-      dynamicRecs.push({
-        icon: '📊',
-        title: isHe ? 'ייצוא תקופתי למעקב תקציבי' : 'Periodic CSV Export for Budget Tracking',
-        desc: isHe
-          ? 'ניתן להעלות עד 1,500 חשבוניות במצב "הוספת קבצים נוספים" ולייצא קובץ Excel (CSV) מרוכז הכולל תגיות, הערות, קטגוריות ספציפיות וערים מאומתות.'
-          : 'Upload up to 1,500 invoices using "Append Additional Files" mode and export an Excel CSV report with tags, notes, specific categories, and verified cities.'
-      });
-
-      if (recListEl) {
-        recListEl.innerHTML = dynamicRecs.slice(0, 3).map(r => `
-          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-            <div class="flex items-center gap-2">
-              <span class="text-lg shrink-0">${r.icon}</span>
-              <span class="font-extrabold text-xs sm:text-sm text-slate-900">${r.title}</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">${r.desc}</p>
+            ${r.impact ? `<div class="pt-2 border-t border-slate-200/70"><span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">💰 ${escapeHtml(r.impact)}</span></div>` : ''}
           </div>
         `).join('');
       }
@@ -950,8 +854,8 @@
       const stats = computeFullAnalytics();
       renderInsights(stats);
       showToast(
-        appState.lang === 'he' ? 'התובנות חושבו מחדש על בסיס החשבוניות שהועלו!' : 'Insights recalculated from your uploaded invoices!',
-        '💡'
+        appState.lang === 'he' ? 'כל הגלאים ההתנהגותיים חושבו מחדש!' : 'All behavioral detectors recalculated!',
+        '⚡'
       );
     }
 
@@ -2053,7 +1957,7 @@
       // Footer branding
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
       ctx.font = '700 24px Heebo, Inter, sans-serif';
-      ctx.fillText('WoltPulse v9.0 • 100% Private Local Analytics', W / 2, H - 60);
+      ctx.fillText('WoltPulse v10.0 • 100% Private Local Analytics', W / 2, H - 60);
     }
 
     function renderWrappedCanvas(stats, includeLogo = true) {
@@ -2305,7 +2209,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `wolt_pulse_v9_invoices_${exportRecs.length}_docs.csv`;
+      a.download = `wolt_pulse_v10_invoices_${exportRecs.length}_docs.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2320,7 +2224,7 @@
         return;
       }
       const backupPayload = {
-        version: '9.0',
+        version: '10.0',
         exportedAt: new Date().toISOString(),
         settings: {
           lang: appState.lang,
@@ -2328,7 +2232,8 @@
           monthlyBudget: appState.monthlyBudget,
           budgetFoodOnly: appState.budgetFoodOnly,
           excludeFriendsExpenses: appState.excludeFriendsExpenses,
-          customCategoryRules: appState.customCategoryRules
+          customCategoryRules: appState.customCategoryRules,
+          dismissedInsightIds: appState.dismissedInsightIds
         },
         records: exportRecs
       };
@@ -2337,7 +2242,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `wolt_pulse_v9_backup_${exportRecs.length}_docs.json`;
+      a.download = `wolt_pulse_v10_backup_${exportRecs.length}_docs.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -2425,6 +2330,24 @@
         if (!e.target.closest('#settings-menu-anchor')) {
           hideSettingsMenu();
         }
+        const focusBtn = e.target.closest('[data-insights-focus]');
+        if (focusBtn) {
+          setInsightsFocus(focusBtn.getAttribute('data-insights-focus') || 'all');
+          return;
+        }
+        const dismissBtn = e.target.closest('[data-dismiss-insight]');
+        if (dismissBtn) {
+          dismissInsight(dismissBtn.getAttribute('data-dismiss-insight') || '');
+          return;
+        }
+        const drillBtn = e.target.closest('[data-insight-drill-type]');
+        if (drillBtn) {
+          executeInsightDrilldown(
+            drillBtn.getAttribute('data-insight-drill-type') || 'none',
+            drillBtn.getAttribute('data-insight-drill-val') || ''
+          );
+          return;
+        }
         const openMerchBtn = e.target.closest('[data-open-merchant]');
         if (openMerchBtn) {
           openMerchantModal(openMerchBtn.getAttribute('data-open-merchant') || '');
@@ -2510,6 +2433,7 @@
         if (typeof savedSettings.excludeFriendsExpenses === 'boolean') appState.excludeFriendsExpenses = savedSettings.excludeFriendsExpenses;
         if (typeof savedSettings.monthlyBudget === 'number') appState.monthlyBudget = savedSettings.monthlyBudget;
         if (typeof savedSettings.budgetFoodOnly === 'boolean') appState.budgetFoodOnly = savedSettings.budgetFoodOnly;
+        if (Array.isArray(savedSettings.dismissedInsightIds)) appState.dismissedInsightIds = savedSettings.dismissedInsightIds;
         if (savedSettings.customCategoryRules && typeof savedSettings.customCategoryRules === 'object') {
           appState.customCategoryRules = savedSettings.customCategoryRules;
         }
