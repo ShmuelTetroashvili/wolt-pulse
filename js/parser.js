@@ -220,6 +220,11 @@
       if (mLeadUnit && /[\u0590-\u05FF]/.test(mLeadUnit[3])) {
         s = `${mLeadUnit[3].trim()} ${mLeadUnit[2]} ${mLeadUnit[1]}`.replace(/\s+/g, ' ').trim();
       }
+      // 7. Move visually-leading standalone size token (XL / XXL / L / M / S) to natural suffix after Hebrew dish name
+      const mLeadSize = s.match(/^(XX?L|[SML])\s+([\u0590-\u05FF].+)$/);
+      if (mLeadSize) {
+        s = `${mLeadSize[2].trim()} ${mLeadSize[1]}`.replace(/\s+/g, ' ').trim();
+      }
       return s;
     }
 
@@ -686,9 +691,10 @@
       if (!btnMerge || !btnReplace) return;
 
       if (badgeReplace && badgeMerge) {
+        badgeReplace.textContent = I18N[appState.lang].recBadgeNew;
+        badgeMerge.textContent = I18N[appState.lang].recBadgeAppend;
         if (!hasExistingData) {
           badgeReplace.classList.remove('hidden');
-          badgeReplace.textContent = I18N[appState.lang].recBadgeNew;
           badgeMerge.classList.add('hidden');
           if (hintEl) {
             hintEl.textContent = isHe
@@ -698,7 +704,6 @@
         } else {
           badgeReplace.classList.add('hidden');
           badgeMerge.classList.remove('hidden');
-          badgeMerge.textContent = I18N[appState.lang].recBadgeAppend;
           if (hintEl) {
             hintEl.textContent = isHe
               ? `קיימים ${appState.records.length} מסמכים — מצב מומלץ: הוספת קבצים נוספים`

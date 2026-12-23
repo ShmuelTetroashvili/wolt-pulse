@@ -1,4 +1,4 @@
-const CACHE_NAME = 'woltpulse-v8-cache-v1';
+const CACHE_NAME = 'woltpulse-v8-cache-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -13,9 +13,9 @@ const CORE_ASSETS = [
   './js/constants.js?v=8',
   './js/storage.js?v=8',
   './js/analytics.js?v=8',
-  './js/parser.js?v=8',
+  './js/parser.js?v=8.1',
   './js/charts.js?v=8',
-  './js/ui.js?v=8'
+  './js/ui.js?v=8.1'
 ];
 
 self.addEventListener('install', (event) => {

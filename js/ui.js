@@ -114,6 +114,8 @@
       setTxt('btn-download-diag', t.downloadDiagBtn);
       setTxt('lbl-pwa-ready-msg', t.pwaReadyMsg);
       setTxt('lbl-pwa-install-now', t.pwaInstallNowBtn);
+      setTxt('lbl-global-drop-title', appState.lang === 'he' ? 'שחרר כאן קובצי PDF, ZIP או JSON' : 'Drop PDF, ZIP, or JSON Files Here');
+      setTxt('lbl-global-drop-sub', appState.lang === 'he' ? 'החילוץ והניתוח יתחילו אוטומטית ופרטית במכשיר שלך' : 'Extraction and analysis run automatically & privately on your device');
 
       const grpSel = document.getElementById('inv-group-filter');
       if (grpSel) {

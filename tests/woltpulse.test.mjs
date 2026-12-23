@@ -430,6 +430,11 @@ assert.equal(
   'פרוט ווטר אבטיח 1.5 ליטר',
   'Leading RTL unit+quantity grocery item must be reordered cleanly'
 );
+assert.equal(
+  sandbox.cleanItemLineText('XL עסקית שניצל בבגט 68.00'),
+  'עסקית שניצל בבגט XL',
+  'Visually-leading standalone size token (XL) must move to natural suffix after Hebrew dish name'
+);
 
 sandbox.__v8Recs = [
   { doc_type: 'אישור הזמנה (מינוי Wolt+)', doc_num: '90001', order_id: 'e'.repeat(24), place: 'Wolt+', total: 0, date: '01.01.2026' },
